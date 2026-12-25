@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { findKinshipPath } from '../utils/relationshipCalculator';
 import { getPersonBranch } from '../utils/branchHelper';
+import { matchesPersonSearch } from '../utils/textHelper';
 
 export default function KinshipModal({ 
   isOpen, 
@@ -22,8 +23,6 @@ export default function KinshipModal({
   claimedPerson,
   onSelectPerson 
 }) {
-  if (!isOpen) return null;
-
   const [sourcePerson, setSourcePerson] = useState(claimedPerson || persons[0]);
   const [targetPerson, setTargetPerson] = useState(null);
 
@@ -40,14 +39,16 @@ export default function KinshipModal({
     }
   }, [claimedPerson]);
 
-  // Filter sources
+  if (!isOpen) return null;
+
+  // Filter sources (Turkish-aware)
   const sourceResults = sourceQuery.trim().length >= 2
-    ? persons.filter(p => `${p.firstName} ${p.lastName}`.toLowerCase().includes(sourceQuery.toLowerCase())).slice(0, 6)
+    ? persons.filter(p => matchesPersonSearch(p, sourceQuery)).slice(0, 6)
     : [];
 
-  // Filter targets
+  // Filter targets (Turkish-aware)
   const targetResults = targetQuery.trim().length >= 2
-    ? persons.filter(p => `${p.firstName} ${p.lastName}`.toLowerCase().includes(targetQuery.toLowerCase())).slice(0, 6)
+    ? persons.filter(p => matchesPersonSearch(p, targetQuery)).slice(0, 6)
     : [];
 
   // Kinship calculation

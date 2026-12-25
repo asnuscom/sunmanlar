@@ -13,9 +13,11 @@ import {
   GitFork,
   CheckCircle,
   ShieldCheck,
-  Filter
+  Filter,
+  Lock
 } from 'lucide-react';
 import { uploadImageFile } from '../../services/firebase';
+import { matchesPersonSearch, getParentSummary, normalizeTr } from '../../utils/textHelper';
 
 export default function PhotoGallery({ 
   photos, 
@@ -23,11 +25,17 @@ export default function PhotoGallery({
   persons, 
   onSelectPerson, 
   onRequestUploadPhoto,
+  onRequestTagPhoto,
   initialUploadOpen = false,
   pretaggedPersonId = null,
-  onCloseUpload
+  onCloseUpload,
+  canViewFamily = false,
+  onOpenClaimModal
 }) {
   const [selectedPhoto, setSelectedPhoto] = useState(null);
+  const [isAddingPostTag, setIsAddingPostTag] = useState(false);
+  const [postTagSearch, setPostTagSearch] = useState('');
+  const [postTagSentMessage, setPostTagSentMessage] = useState('');
   const [isUploadOpen, setIsUploadOpen] = useState(initialUploadOpen);
   const [searchTerm, setSearchTerm] = useState('');
   const [yearFilter, setYearFilter] = useState('ALL');
@@ -37,6 +45,7 @@ export default function PhotoGallery({
     year: '',
     location: '',
     url: '',
+    visibility: 'public',
     taggedPersons: pretaggedPersonId ? [pretaggedPersonId] : []
   });
   const [fileObject, setFileObject] = useState(null);
@@ -67,23 +76,49 @@ export default function PhotoGallery({
     return Array.from(years).sort();
   }, [photos]);
 
+  const hiddenFamilyCount = useMemo(
+    () => photos.filter(ph => ph.visibility === 'family' && !canViewFamily).length,
+    [photos, canViewFamily]
+  );
+
   // Filtered photos
   const filteredPhotos = useMemo(() => {
+    const q = normalizeTr(searchTerm);
     return photos.filter(ph => {
-      const matchesSearch = !searchTerm || 
-        `${ph.title} ${ph.description || ''} ${ph.location || ''}`.toLowerCase().includes(searchTerm.toLowerCase());
+      if (ph.visibility === 'family' && !canViewFamily) return false;
+      const matchesSearch = !q || 
+        normalizeTr(`${ph.title} ${ph.description || ''} ${ph.location || ''}`).includes(q);
       const matchesYear = yearFilter === 'ALL' || ph.year === yearFilter;
       return matchesSearch && matchesYear;
     });
-  }, [photos, searchTerm, yearFilter]);
+  }, [photos, searchTerm, yearFilter, canViewFamily]);
 
-  // Filter persons for tag search
+  // Filter persons for tag search (Turkish-aware + father/mother name matching, scrollable up to 25)
   const tagSearchResults = tagSearch.trim().length >= 2
     ? persons.filter(p => 
-        `${p.firstName} ${p.lastName}`.toLowerCase().includes(tagSearch.toLowerCase()) &&
+        matchesPersonSearch(p, tagSearch, personsMap) &&
         !uploadForm.taggedPersons.includes(p.id)
-      ).slice(0, 6)
+      ).slice(0, 25)
     : [];
+
+  // Filter persons for adding a tag to an already-uploaded photo
+  const postTagSearchResults = selectedPhoto && postTagSearch.trim().length >= 2
+    ? persons.filter(p =>
+        matchesPersonSearch(p, postTagSearch, personsMap) &&
+        !(selectedPhoto.taggedPersons || []).includes(p.id)
+      ).slice(0, 15)
+    : [];
+
+  const handleSubmitPostTag = (person) => {
+    if (!selectedPhoto || !person) return;
+    if (onRequestTagPhoto) {
+      onRequestTagPhoto(selectedPhoto, person);
+    }
+    setPostTagSearch('');
+    setIsAddingPostTag(false);
+    setPostTagSentMessage(`${person.firstName} ${person.lastName} için etiket öneriniz onaya iletildi!`);
+    setTimeout(() => setPostTagSentMessage(''), 3000);
+  };
 
   const handleAddTag = (personId) => {
     if (!uploadForm.taggedPersons.includes(personId)) {
@@ -207,6 +242,26 @@ export default function PhotoGallery({
         </div>
       </div>
 
+      {/* Hidden family-only photos notice */}
+      {hiddenFamilyCount > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              <strong>{hiddenFamilyCount}</strong> adet yalnızca doğrulanmış aile üyelerine özel fotoğraf gizlendi.
+            </span>
+          </div>
+          {onOpenClaimModal && (
+            <button
+              onClick={onOpenClaimModal}
+              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[11px] font-bold shrink-0"
+            >
+              Üye Girişi / Doğrula
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Photos Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
         {filteredPhotos.map(photo => {
@@ -225,6 +280,12 @@ export default function PhotoGallery({
                   alt={photo.title}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
+                {photo.visibility === 'family' && (
+                  <div className="absolute top-2.5 right-2.5 bg-indigo-600/90 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                    <Lock className="w-2.5 h-2.5" />
+                    <span>Sadece Aile</span>
+                  </div>
+                )}
                 {(photo.year || photo.location) && (
                   <div className="absolute bottom-2.5 left-2.5 bg-black/60 backdrop-blur-xs text-white text-[10px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5">
                     {photo.year && <span>{photo.year}</span>}
@@ -317,18 +378,71 @@ export default function PhotoGallery({
                   </p>
                 )}
 
-                {/* Etiketli Kişiler Bölümü */}
-                <div>
-                  <h4 className="text-xs font-bold text-stone-900 mb-2 flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5 text-amber-600" />
-                    Bu Fotoğrafta Etiketlenen Aile Fertleri (Tıklayınca Ağaçta Görünür):
-                  </h4>
+                {/* Etiketli Kişiler Bölümü + Sonradan Etiket Önerme */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                      <Tag className="w-3.5 h-3.5 text-amber-600" />
+                      Bu Fotoğrafta Etiketlenen Aile Fertleri:
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingPostTag(!isAddingPostTag)}
+                      className="px-2.5 py-1 bg-stone-100 hover:bg-amber-100 text-stone-700 hover:text-amber-900 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Bu Fotoğrafa Kişi Etiketle</span>
+                    </button>
+                  </div>
+
+                  {postTagSentMessage && (
+                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-semibold flex items-center gap-1.5">
+                      <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>{postTagSentMessage}</span>
+                    </div>
+                  )}
+
+                  {isAddingPostTag && (
+                    <div className="p-3 bg-stone-50 border border-stone-200 rounded-2xl space-y-2">
+                      <div className="relative">
+                        <input
+                          type="text"
+                          placeholder="Fotoğrafta tanıdığınız kişiyi arayın (örn: Mehmet Ali)..."
+                          value={postTagSearch}
+                          onChange={(e) => setPostTagSearch(e.target.value)}
+                          className="w-full text-xs p-2 pl-8 bg-white border border-stone-200 rounded-xl outline-none focus:border-amber-500"
+                        />
+                        <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2.5" />
+                      </div>
+                      {postTagSearchResults.length > 0 && (
+                        <div className="bg-white border border-stone-200 rounded-xl max-h-44 overflow-y-auto divide-y divide-stone-100">
+                          {postTagSearchResults.map(p => {
+                            const parentInfo = getParentSummary(p, personsMap);
+                            return (
+                              <div
+                                key={p.id}
+                                onClick={() => handleSubmitPostTag(p)}
+                                className="p-2 hover:bg-amber-50 cursor-pointer flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-bold text-stone-800 truncate">{p.firstName} {p.lastName}</div>
+                                  {parentInfo && <div className="text-[10px] text-stone-500 truncate">{parentInfo}</div>}
+                                </div>
+                                <span className="text-[10px] font-bold text-amber-700 shrink-0">+ Etiket Öner</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {selectedPhoto.taggedPersons && selectedPhoto.taggedPersons.length > 0 ? (
                     <div className="flex flex-wrap gap-2">
                       {selectedPhoto.taggedPersons.map(id => {
                         const person = personsMap[id];
                         if (!person) return null;
+                        const parentInfo = getParentSummary(person, personsMap);
                         return (
                           <button
                             key={id}
@@ -336,10 +450,17 @@ export default function PhotoGallery({
                               setSelectedPhoto(null);
                               onSelectPerson(person);
                             }}
-                            className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors group"
+                            className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors group text-left"
                           >
-                            <span>{person.firstName} {person.lastName}</span>
-                            <GitFork className="w-3 h-3 text-amber-600 group-hover:translate-x-0.5 transition-transform" />
+                            <div>
+                              <span>{person.firstName} {person.lastName}</span>
+                              {parentInfo && (
+                                <span className="block text-[10px] font-normal text-amber-700/80">
+                                  {parentInfo}
+                                </span>
+                              )}
+                            </div>
+                            <GitFork className="w-3 h-3 text-amber-600 group-hover:translate-x-0.5 transition-transform shrink-0" />
                           </button>
                         );
                       })}
@@ -446,6 +567,18 @@ export default function PhotoGallery({
                 </div>
 
                 <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Kimler Görebilir?</label>
+                  <select
+                    value={uploadForm.visibility}
+                    onChange={(e) => setUploadForm({ ...uploadForm, visibility: e.target.value })}
+                    className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none"
+                  >
+                    <option value="public">🌍 Herkese Açık</option>
+                    <option value="family">🔒 Sadece Doğrulanmış Aile Üyeleri</option>
+                  </select>
+                </div>
+
+                <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">Açıklama / Hikayesi</label>
                   <textarea 
                     rows="2"
@@ -465,7 +598,7 @@ export default function PhotoGallery({
                   <div className="relative">
                     <input 
                       type="text" 
-                      placeholder="İsim arayarak etiketleyin (örn: Mehmet, Ali)..."
+                      placeholder="İsim veya baba adıyla arayın (örn: Mehmet Ali)..."
                       value={tagSearch}
                       onChange={(e) => setTagSearch(e.target.value)}
                       className="w-full text-xs p-2.5 pl-8 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-amber-500"
@@ -473,19 +606,25 @@ export default function PhotoGallery({
                     <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-3" />
                   </div>
 
-                  {/* Search Results */}
+                  {/* Search Results (Scrollable up to 25 results) */}
                   {tagSearchResults.length > 0 && (
-                    <div className="mt-1 bg-white border border-stone-200 rounded-xl shadow-md overflow-hidden divide-y divide-stone-100 z-10">
-                      {tagSearchResults.map(p => (
-                        <div
-                          key={p.id}
-                          onClick={() => handleAddTag(p.id)}
-                          className="p-2 hover:bg-amber-50 text-xs font-semibold text-stone-800 cursor-pointer flex items-center justify-between"
-                        >
-                          <span>{p.firstName} {p.lastName}</span>
-                          <span className="text-[10px] text-amber-700 font-bold">+ Etiketle</span>
-                        </div>
-                      ))}
+                    <div className="mt-1 bg-white border border-stone-200 rounded-xl shadow-md overflow-y-auto max-h-56 divide-y divide-stone-100 z-10">
+                      {tagSearchResults.map(p => {
+                        const parentInfo = getParentSummary(p, personsMap);
+                        return (
+                          <div
+                            key={p.id}
+                            onClick={() => handleAddTag(p.id)}
+                            className="p-2 hover:bg-amber-50 text-xs font-semibold text-stone-800 cursor-pointer flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate">{p.firstName} {p.lastName}</div>
+                              {parentInfo && <div className="text-[10px] font-normal text-stone-500 truncate">{parentInfo}</div>}
+                            </div>
+                            <span className="text-[10px] text-amber-700 font-bold shrink-0">+ Etiketle</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
@@ -495,12 +634,16 @@ export default function PhotoGallery({
                       {uploadForm.taggedPersons.map(id => {
                         const person = personsMap[id];
                         if (!person) return null;
+                        const parentInfo = getParentSummary(person, personsMap);
                         return (
                           <span 
                             key={id}
-                            className="text-xs bg-amber-100 text-amber-900 px-2.5 py-1 rounded-xl flex items-center gap-1 font-semibold"
+                            className="text-xs bg-amber-100 text-amber-900 px-2.5 py-1 rounded-xl flex items-center gap-1.5 font-semibold"
                           >
-                            <span>{person.firstName} {person.lastName}</span>
+                            <span>
+                              {person.firstName} {person.lastName}
+                              {parentInfo && <span className="text-[10px] font-normal text-amber-700 ml-1">({parentInfo})</span>}
+                            </span>
                             <button
                               type="button"
                               onClick={() => handleRemoveTag(id)}

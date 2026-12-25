@@ -310,11 +310,11 @@ export async function approvePersonInCloud(newPerson, relativesToUpdate = [], re
   // 2. Akraba bağlantılarını güncelle (anne, baba, eş, çocuk)
   relativesToUpdate.forEach(rel => {
     const relRef = doc(db, COLLECTIONS.PERSONS, rel.id);
-    batch.update(relRef, {
+    batch.set(relRef, {
       ...rel.updates,
       isDelta: true,
       updatedAt: new Date().toISOString()
-    });
+    }, { merge: true });
   });
 
   // 3. Bekleyen talebi sil
@@ -333,12 +333,199 @@ export async function approveEditInCloud(personId, editFields, requestId = null)
   const batch = writeBatch(db);
   const personRef = doc(db, COLLECTIONS.PERSONS, personId);
 
-  batch.update(personRef, {
+  batch.set(personRef, {
     ...editFields,
     isDelta: true,
     verified: true,
     updatedAt: new Date().toISOString()
+  }, { merge: true });
+
+  if (requestId) {
+    const reqRef = doc(db, COLLECTIONS.PENDING_REQUESTS, requestId);
+    batch.delete(reqRef);
+  }
+
+  await batch.commit();
+}
+
+/**
+ * Admin / Moderatör: Profil sahiplenme talebini onaylar ve users <-> persons bağlantısını kurar
+ */
+export async function approveClaimInCloud(personId, requesterUid = null, requestId = null) {
+  const batch = writeBatch(db);
+  const personRef = doc(db, COLLECTIONS.PERSONS, personId);
+
+  const personUpdate = {
+    verified: true,
+    isDelta: true,
+    updatedAt: new Date().toISOString()
+  };
+  if (requesterUid) {
+    personUpdate.claimedByUid = requesterUid;
+  }
+  batch.set(personRef, personUpdate, { merge: true });
+
+  if (requesterUid) {
+    const userRef = doc(db, COLLECTIONS.USERS, requesterUid);
+    batch.set(userRef, {
+      linkedPersonId: personId,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+  }
+
+  if (requestId) {
+    const reqRef = doc(db, COLLECTIONS.PENDING_REQUESTS, requestId);
+    batch.delete(reqRef);
+  }
+
+  await batch.commit();
+}
+
+/**
+ * Admin / Moderatör: Fotoğraf talebini onaylayıp canlı galeriye ekler
+ */
+export async function approvePhotoInCloud(photoData, requestId = null) {
+  const batch = writeBatch(db);
+  const photoId = photoData.id || `photo_${Date.now()}`;
+  const photoRef = doc(db, COLLECTIONS.PHOTOS, photoId);
+
+  batch.set(photoRef, {
+    ...photoData,
+    id: photoId,
+    approvedAt: new Date().toISOString(),
+    createdAt: photoData.createdAt || new Date().toISOString()
   });
+
+  if (requestId) {
+    const reqRef = doc(db, COLLECTIONS.PENDING_REQUESTS, requestId);
+    batch.delete(reqRef);
+  }
+
+  await batch.commit();
+}
+
+/**
+ * Admin / Moderatör: Duvar gönderisini onaylayıp canlı duvara ekler
+ */
+export async function approvePostInCloud(postData, requestId = null) {
+  const batch = writeBatch(db);
+  const postId = postData.id || `post_${Date.now()}`;
+  const postRef = doc(db, COLLECTIONS.WALL_POSTS, postId);
+
+  batch.set(postRef, {
+    ...postData,
+    id: postId,
+    timestamp: Date.now(),
+    date: postData.date || "Şimdi",
+    likes: postData.likes || 0,
+    comments: postData.comments || [],
+    approvedAt: new Date().toISOString()
+  });
+
+  if (requestId) {
+    const reqRef = doc(db, COLLECTIONS.PENDING_REQUESTS, requestId);
+    batch.delete(reqRef);
+  }
+
+  await batch.commit();
+}
+
+/**
+ * Admin: Kayıtlı kullanıcıları ve rollerini gerçek zamanlı dinler
+ */
+export function subscribeToUsers(onUsersUpdated) {
+  try {
+    const q = collection(db, COLLECTIONS.USERS);
+    return onSnapshot(q, (snapshot) => {
+      const list = [];
+      snapshot.forEach(d => {
+        list.push({ ...d.data(), uid: d.id });
+      });
+      list.sort((a, b) => (a.email || "").localeCompare(b.email || ""));
+      onUsersUpdated(list);
+    }, (err) => {
+      console.warn("Kullanıcı listesi dinleme hatası:", err);
+    });
+  } catch (err) {
+    console.warn("Kullanıcı dinleyicisi başlatılamadı:", err);
+    return () => {};
+  }
+}
+
+/**
+ * Admin: Kullanıcının rolünü günceller (admin | moderator | member)
+ */
+export async function updateUserRoleInCloud(uid, newRole) {
+  const userRef = doc(db, COLLECTIONS.USERS, uid);
+  await updateDoc(userRef, {
+    role: newRole,
+    updatedAt: new Date().toISOString()
+  });
+}
+
+/**
+ * Aile Tarifleri & Gelenekler (Büyükanneden Kalanlar) canlı dinleyici
+ */
+export function subscribeToHeritage(onUpdated) {
+  try {
+    const q = collection(db, COLLECTIONS.HERITAGE);
+    return onSnapshot(q, (snapshot) => {
+      const list = [];
+      snapshot.forEach(d => {
+        list.push({ ...d.data(), id: d.id });
+      });
+      list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      onUpdated(list);
+    }, (err) => {
+      console.warn("Miras & tarifler dinleme hatası:", err);
+    });
+  } catch (err) {
+    console.warn("Miras dinleyicisi başlatılamadı:", err);
+    return () => {};
+  }
+}
+
+/**
+ * Admin / Moderatör: Yeni tarif veya geleneği onaylayıp yayınlar
+ */
+export async function approveHeritageInCloud(itemData, requestId = null) {
+  const batch = writeBatch(db);
+  const itemId = itemData.id || `heritage_${Date.now()}`;
+  const itemRef = doc(db, COLLECTIONS.HERITAGE, itemId);
+
+  batch.set(itemRef, {
+    ...itemData,
+    id: itemId,
+    timestamp: Date.now(),
+    approvedAt: new Date().toISOString()
+  });
+
+  if (requestId) {
+    const reqRef = doc(db, COLLECTIONS.PENDING_REQUESTS, requestId);
+    batch.delete(reqRef);
+  }
+
+  await batch.commit();
+}
+
+
+/**
+ * Admin / Moderatör: Mevcut bir fotoğrafa sonradan eklenen kişi etiketini onaylar
+ */
+export async function approvePhotoTagInCloud(photoId, personId, requestId = null) {
+  const photoRef = doc(db, COLLECTIONS.PHOTOS, photoId);
+  const snap = await getDoc(photoRef);
+  const batch = writeBatch(db);
+
+  if (snap.exists()) {
+    const existing = snap.data().taggedPersons || [];
+    if (!existing.includes(personId)) {
+      batch.set(photoRef, {
+        taggedPersons: [...existing, personId],
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    }
+  }
 
   if (requestId) {
     const reqRef = doc(db, COLLECTIONS.PENDING_REQUESTS, requestId);

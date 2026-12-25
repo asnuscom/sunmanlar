@@ -11,19 +11,24 @@ import {
   Heart,
   Baby,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  AlertTriangle,
+  Eye
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { matchesPersonSearch, normalizeTr, getParentSummary } from '../utils/textHelper';
 
 export default function AddPersonModal({ 
   isOpen, 
   onClose, 
   persons, 
+  personsMap = {},
   onAddRequest,
+  onSelectExistingPerson,
   prefillData = null,
   claimedPerson = null
 }) {
-  if (!isOpen) return null;
+  const [previewPersonId, setPreviewPersonId] = useState(null);
 
   const [form, setForm] = useState({
     firstName: '',
@@ -73,20 +78,27 @@ export default function AddPersonModal({
     }
   }, [prefillData, claimedPerson]);
 
-  // Father search
+  if (!isOpen) return null;
+
+  // Father search (Turkish-aware)
   const fatherResults = fatherSearch.trim().length >= 2
-    ? persons.filter(p => 
-        p.gender === 'male' &&
-        `${p.firstName} ${p.lastName}`.toLowerCase().includes(fatherSearch.toLowerCase())
-      ).slice(0, 5)
+    ? persons.filter(p => p.gender === 'male' && matchesPersonSearch(p, fatherSearch)).slice(0, 6)
     : [];
 
-  // Mother search
+  // Mother search (Turkish-aware)
   const motherResults = motherSearch.trim().length >= 2
-    ? persons.filter(p => 
-        p.gender === 'female' &&
-        `${p.firstName} ${p.lastName} ${p.maidenName || ''}`.toLowerCase().includes(motherSearch.toLowerCase())
-      ).slice(0, 5)
+    ? persons.filter(p => p.gender === 'female' && matchesPersonSearch(p, motherSearch)).slice(0, 6)
+    : [];
+
+  // Duplicate check: same firstName under same father/mother
+  const possibleDuplicates = form.firstName.trim().length >= 2
+    ? persons.filter(p => {
+        const nameMatch = normalizeTr(p.firstName) === normalizeTr(form.firstName);
+        if (!nameMatch) return false;
+        if (form.fatherId && p.fatherId === form.fatherId) return true;
+        if (form.motherId && p.motherId === form.motherId) return true;
+        return !form.fatherId && !form.motherId && normalizeTr(p.lastName) === normalizeTr(form.lastName);
+      }).slice(0, 3)
     : [];
 
   const triggerConfettiCelebration = () => {
@@ -263,6 +275,134 @@ export default function AddPersonModal({
                 />
               </div>
             </div>
+
+            {/* Mükerrer (Duplicate) Kişi Uyarısı + Mini Aile Ağacı Önizleme */}
+            {possibleDuplicates.length > 0 && (
+              <div className="p-3 bg-amber-50 border border-amber-300 rounded-2xl text-xs text-amber-950 space-y-2">
+                <div className="font-bold flex items-center gap-1.5 text-amber-800">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>Bu kişi ağaçta zaten kayıtlı olabilir! (Farklı biriyse eklemeye devam edebilirsiniz)</span>
+                </div>
+
+                <div className="space-y-2">
+                  {possibleDuplicates.map(d => {
+                    const parentInfo = getParentSummary(d, personsMap);
+                    const isPreviewOpen = previewPersonId === d.id;
+                    const father = d.fatherId ? personsMap[d.fatherId] : null;
+                    const mother = d.motherId ? personsMap[d.motherId] : null;
+                    const spouses = (d.spouseIds || []).map(id => personsMap[id]).filter(Boolean);
+                    const children = (d.childrenIds || []).map(id => personsMap[id]).filter(Boolean);
+                    const siblingIds = new Set([
+                      ...(father?.childrenIds || []),
+                      ...(mother?.childrenIds || [])
+                    ]);
+                    siblingIds.delete(d.id);
+                    const siblings = Array.from(siblingIds).map(id => personsMap[id]).filter(Boolean);
+
+                    return (
+                      <div key={d.id} className="bg-white rounded-xl border border-amber-200/80 p-2.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-stone-900 truncate">
+                              {d.firstName} {d.lastName}
+                              {d.birthDate && <span className="font-normal text-stone-500 ml-1">({d.birthDate.slice(0, 4)})</span>}
+                            </div>
+                            {parentInfo && (
+                              <div className="text-[10px] text-stone-500 truncate">{parentInfo}</div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewPersonId(isPreviewOpen ? null : d.id)}
+                              className="px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-[10px] font-bold flex items-center gap-1"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>{isPreviewOpen ? 'Gizle' : 'Mini Ağaç'}</span>
+                            </button>
+                            {onSelectExistingPerson && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectExistingPerson(d);
+                                  onClose();
+                                }}
+                                className="px-2 py-1 bg-stone-900 hover:bg-black text-white rounded-lg text-[10px] font-bold flex items-center gap-1"
+                              >
+                                <GitFork className="w-3 h-3" />
+                                <span>Ağaçta Gör</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Kompakt Mini Aile Ağacı (Anne-Baba, Kardeşler, Eş, Çocuklar) */}
+                        {isPreviewOpen && (
+                          <div className="pt-2 border-t border-amber-100 space-y-2 text-[10px] animate-in fade-in duration-150">
+                            {/* Ebeveynler */}
+                            <div className="flex flex-col items-center">
+                              <span className="text-[9px] font-bold uppercase text-stone-400 mb-1">Anne & Baba</span>
+                              <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-900 border border-blue-200 font-semibold">
+                                  👨 {father ? father.firstName : 'Bilinmiyor'}
+                                </span>
+                                <span className="text-stone-400">+</span>
+                                <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-900 border border-rose-200 font-semibold">
+                                  👩 {mother ? mother.firstName : 'Bilinmiyor'}
+                                </span>
+                              </div>
+                              <div className="w-[1px] h-2.5 bg-stone-300 my-0.5" />
+                            </div>
+
+                            {/* Kardeşler + Seçili Kişi + Eş */}
+                            <div className="flex flex-col items-center">
+                              <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                {siblings.slice(0, 3).map(s => (
+                                  <span key={s.id} className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 border border-stone-200">
+                                    {s.firstName}
+                                  </span>
+                                ))}
+                                {siblings.length > 3 && (
+                                  <span className="text-stone-400 font-semibold">+{siblings.length - 3} kardeş</span>
+                                )}
+                                <span className="px-2.5 py-0.5 rounded-md bg-amber-600 text-white font-extrabold shadow-2xs">
+                                  ★ {d.firstName}
+                                </span>
+                                {spouses.map(sp => (
+                                  <span key={sp.id} className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 font-semibold">
+                                    💍 {sp.firstName}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Çocuklar */}
+                            {children.length > 0 && (
+                              <div className="flex flex-col items-center">
+                                <div className="w-[1px] h-2.5 bg-stone-300 my-0.5" />
+                                <span className="text-[9px] font-bold uppercase text-stone-400 mb-1">
+                                  Çocukları ({children.length})
+                                </span>
+                                <div className="flex items-center justify-center gap-1 flex-wrap">
+                                  {children.slice(0, 5).map(c => (
+                                    <span key={c.id} className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-900 border border-emerald-200 font-semibold">
+                                      {c.firstName}
+                                    </span>
+                                  ))}
+                                  {children.length > 5 && (
+                                    <span className="text-stone-400 font-semibold">+{children.length - 5}</span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* BABA VE ANNE BAĞLANTILARI (Önceden seçildiyse yeşil rozet, seçilmediyse arama) */}
             <div className="space-y-3 pt-1">

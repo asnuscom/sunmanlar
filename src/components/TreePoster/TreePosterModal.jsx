@@ -29,8 +29,6 @@ export default function TreePosterModal({
   initialRootPerson = null,
   claimedPerson = null
 }) {
-  if (!isOpen) return null;
-
   // Selected root person / branch
   const [selectedRootId, setSelectedRootId] = useState(() => {
     if (initialRootPerson) return initialRootPerson.id;
@@ -327,6 +325,8 @@ export default function TreePosterModal({
       </div>
     );
   };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-stone-950/80 backdrop-blur-md animate-in fade-in duration-150">

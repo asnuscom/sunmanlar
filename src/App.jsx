@@ -1,19 +1,23 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import Navbar from './components/Navbar';
 import BirthdaysWidget from './components/BirthdaysWidget';
 import InteractiveTree from './components/TreeViewer/InteractiveTree';
-import ListViewer from './components/TreeViewer/ListViewer';
-import PersonModal from './components/PersonModal';
-import PhotoGallery from './components/Gallery/PhotoGallery';
-import WallFeed from './components/FamilyWall/WallFeed';
-import ClaimProfileModal from './components/ClaimProfileModal';
-import AddPersonModal from './components/AddPersonModal';
-import AdminModal from './components/AdminPanel/AdminModal';
-import KinshipModal from './components/KinshipModal';
-import MemorialsAndArchiveModal from './components/MemorialsAndArchiveModal';
-import TreePosterModal from './components/TreePoster/TreePosterModal';
 
-import familyDataRaw from './data/familyData.json';
+// Code-split secondary views & heavy modals for fast mobile startup
+const ListViewer = lazy(() => import('./components/TreeViewer/ListViewer'));
+const FanChartViewer = lazy(() => import('./components/TreeViewer/FanChartViewer'));
+const StatsWidget = lazy(() => import('./components/StatsWidget'));
+const CommunityHub = lazy(() => import('./components/FamilyHub/CommunityHub'));
+const PersonModal = lazy(() => import('./components/PersonModal'));
+const PhotoGallery = lazy(() => import('./components/Gallery/PhotoGallery'));
+const WallFeed = lazy(() => import('./components/FamilyWall/WallFeed'));
+const ClaimProfileModal = lazy(() => import('./components/ClaimProfileModal'));
+const AddPersonModal = lazy(() => import('./components/AddPersonModal'));
+const AdminModal = lazy(() => import('./components/AdminPanel/AdminModal'));
+const KinshipModal = lazy(() => import('./components/KinshipModal'));
+const MemorialsAndArchiveModal = lazy(() => import('./components/MemorialsAndArchiveModal'));
+const TreePosterModal = lazy(() => import('./components/TreePoster/TreePosterModal'));
+
 import { INITIAL_PHOTOS, INITIAL_WALL_POSTS } from './data/mockPhotosAndPosts';
 import { BRANCH_DEFINITIONS } from './utils/branchHelper';
 import { 
@@ -23,16 +27,28 @@ import {
   subscribeToPersonDeltas,
   subscribeToPhotos,
   subscribeToWallPosts,
+  subscribeToHeritage,
   subscribeToPendingRequests,
+  subscribeToUsers,
+  updateUserRoleInCloud,
   savePendingRequestToCloud,
   deletePendingRequestFromCloud,
-  savePhotoToCloud,
-  saveWallPostToCloud,
   addCommentToCloud,
   toggleLikeInCloud,
   approvePersonInCloud,
-  approveEditInCloud
+  approveEditInCloud,
+  approveClaimInCloud,
+  approvePhotoInCloud,
+  approvePostInCloud,
+  approveHeritageInCloud,
+  approvePhotoTagInCloud
 } from './services/familySyncService';
+import {
+  subscribeToAuth,
+  ensureUserProfile,
+  isStaffRole,
+  ROLES
+} from './services/firebase';
 import { 
   GitFork, 
   List, 
@@ -51,14 +67,41 @@ import {
 } from 'lucide-react';
 
 export default function App() {
-  // Main states
+  // Main states (load from localStorage cache immediately, or fetch async from /data/familyData.json)
   const [persons, setPersons] = useState(() => {
     const saved = localStorage.getItem('sunmanlar_persons');
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch (e) {}
     }
-    return familyDataRaw;
+    return [];
   });
+  const [isLoadingBaseTree, setIsLoadingBaseTree] = useState(() => persons.length === 0);
+  const [heritageItems, setHeritageItems] = useState([]);
+
+  useEffect(() => {
+    if (persons.length > 0) return;
+    let active = true;
+    fetch('./data/familyData.json')
+      .then(res => res.json())
+      .then(data => {
+        if (!active || !Array.isArray(data)) return;
+        setPersons(data);
+        setIsLoadingBaseTree(false);
+        const params = new URLSearchParams(window.location.search);
+        const paramId = params.get('person');
+        const initial = (paramId && data.find(p => p.id === paramId)) || data.find(p => p.id === 'START') || data[0];
+        if (initial) setFocusPerson(initial);
+        if (paramId && initial && initial.id === paramId) setDetailModalPerson(initial);
+      })
+      .catch(err => {
+        console.error('Temel ağaç verisi yüklenemedi:', err);
+        if (active) setIsLoadingBaseTree(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const [photos, setPhotos] = useState(() => {
     const saved = localStorage.getItem('sunmanlar_photos');
@@ -76,29 +119,13 @@ export default function App() {
     return INITIAL_WALL_POSTS;
   });
 
-  const [pendingRequests, setPendingRequests] = useState(() => {
-    const saved = localStorage.getItem('sunmanlar_pending');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
-    }
-    return [
-      {
-        id: 'req_demo_1',
-        type: 'NEW_PERSON',
-        personData: {
-          firstName: 'Emre',
-          lastName: 'SUNMAN',
-          gender: 'male',
-          birthDate: '1998-04-12',
-          fatherName: 'Şevki Sunman',
-          motherName: 'Zehra Sunman',
-          requesterName: 'Emre Sunman',
-          requesterPhone: '0532 111 22 33',
-          notes: 'Şevki Sunman\'ın en küçük oğluyum, beni de soyağacına ekler misiniz?'
-        }
-      }
-    ];
-  });
+  const [pendingRequests, setPendingRequests] = useState([]);
+
+  // Auth & Role State (users collection)
+  const [currentUser, setCurrentUser] = useState(null);
+  const [currentUserProfile, setCurrentUserProfile] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [usersList, setUsersList] = useState([]);
 
   // Cloud Sync & Migration State
   const [syncStatus, setSyncStatus] = useState('syncing'); // 'connected' | 'syncing' | 'offline'
@@ -114,11 +141,30 @@ export default function App() {
     return map;
   }, [persons]);
 
-  // Selected & Navigation State
+  // Selected & Navigation State (with ?person=ID deep linking)
   const [focusPerson, setFocusPerson] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paramId = params.get('person');
+    if (paramId) {
+      const found = persons.find(p => p.id === paramId);
+      if (found) return found;
+    }
     return persons.find(p => p.id === 'START') || persons[0];
   });
-  const [detailModalPerson, setDetailModalPerson] = useState(null);
+  const [detailModalPerson, setDetailModalPerson] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paramId = params.get('person');
+    if (paramId) {
+      return persons.find(p => p.id === paramId) || null;
+    }
+    return null;
+  });
+
+  // Verified family member or staff check (for family-only posts, photos, private contact info)
+  const canViewFamily = !!(
+    isStaffRole(currentUserProfile?.role) ||
+    currentUserProfile?.linkedPersonId
+  );
   const [activeTab, setActiveTab] = useState('tree'); // tree, gallery, wall, special
   const [treeViewMode, setTreeViewMode] = useState('tree'); // tree, list
   const [selectedBranch, setSelectedBranch] = useState('ALL');
@@ -161,7 +207,68 @@ export default function App() {
     }
   };
 
-  // Real-time Firebase Firestore Listeners
+  // Firebase Auth & User Profile Listener
+  useEffect(() => {
+    let isMounted = true;
+    const unsubAuth = subscribeToAuth(async (user) => {
+      if (!isMounted) return;
+      setCurrentUser(user);
+      if (user) {
+        try {
+          const profile = await ensureUserProfile(user);
+          if (!isMounted) return;
+          setCurrentUserProfile(profile);
+          if (profile?.linkedPersonId && personsMap[profile.linkedPersonId]) {
+            setClaimedPerson(personsMap[profile.linkedPersonId]);
+            localStorage.setItem('sunmanlar_claimed_id', profile.linkedPersonId);
+          }
+        } catch (err) {
+          console.warn('Kullanıcı profili alınamadı:', err);
+          if (isMounted) setCurrentUserProfile(null);
+        }
+      } else {
+        setCurrentUserProfile(null);
+      }
+      if (isMounted) setAuthLoading(false);
+    });
+
+    return () => {
+      isMounted = false;
+      if (unsubAuth) unsubAuth();
+    };
+  }, []);
+
+  // Staff-only real-time listeners (pending_requests & users)
+  useEffect(() => {
+    const role = currentUserProfile?.role;
+    if (!isStaffRole(role)) {
+      setPendingRequests([]);
+      setUsersList([]);
+      return;
+    }
+
+    const unsubRequests = subscribeToPendingRequests((cloudRequests) => {
+      if (cloudRequests) {
+        setPendingRequests(cloudRequests);
+      }
+    });
+
+    let unsubUsers = null;
+    if (role === ROLES.ADMIN) {
+      unsubUsers = subscribeToUsers((list) => {
+        setUsersList(list);
+      });
+    } else {
+      setUsersList([]);
+    }
+
+    return () => {
+      if (unsubRequests) unsubRequests();
+      if (unsubUsers) unsubUsers();
+    };
+  }, [currentUserProfile?.role]);
+
+  // Real-time Firebase Firestore Listeners (public data)
   useEffect(() => {
     let isMounted = true;
 
@@ -190,14 +297,14 @@ export default function App() {
       }
     });
 
-    // 3. Pending requests real-time listener
-    const unsubRequests = subscribeToPendingRequests((cloudRequests) => {
-      if (cloudRequests) {
-        setPendingRequests(cloudRequests);
+    // 2b. Heritage (Recipes & Traditions) real-time listener
+    const unsubHeritage = subscribeToHeritage((cloudItems) => {
+      if (cloudItems && cloudItems.length > 0) {
+        setHeritageItems(cloudItems);
       }
     });
 
-    // 4. Person deltas real-time listener (merge updates across devices)
+    // 3. Person deltas real-time listener (merge updates across devices)
     const unsubDeltas = subscribeToPersonDeltas((deltaPersons) => {
       setPersons(prev => {
         const deltaMap = new Map(deltaPersons.map(p => [p.id, p]));
@@ -223,14 +330,25 @@ export default function App() {
       isMounted = false;
       if (unsubPhotos) unsubPhotos();
       if (unsubPosts) unsubPosts();
-      if (unsubRequests) unsubRequests();
+      if (unsubHeritage) unsubHeritage();
       if (unsubDeltas) unsubDeltas();
     };
   }, []);
 
-  // Persistence helpers
+  // Sync claimedPerson once both userProfile.linkedPersonId and personsMap are loaded
   useEffect(() => {
-    localStorage.setItem('sunmanlar_persons', JSON.stringify(persons));
+    const linkedId = currentUserProfile?.linkedPersonId;
+    if (linkedId && personsMap[linkedId]) {
+      setClaimedPerson(personsMap[linkedId]);
+      localStorage.setItem('sunmanlar_claimed_id', linkedId);
+    }
+  }, [currentUserProfile?.linkedPersonId, personsMap]);
+
+  // Persistence helpers (never overwrite cache with empty array during initial async fetch)
+  useEffect(() => {
+    if (persons.length > 0) {
+      localStorage.setItem('sunmanlar_persons', JSON.stringify(persons));
+    }
   }, [persons]);
 
   useEffect(() => {
@@ -241,14 +359,15 @@ export default function App() {
     localStorage.setItem('sunmanlar_posts', JSON.stringify(posts));
   }, [posts]);
 
-  useEffect(() => {
-    localStorage.setItem('sunmanlar_pending', JSON.stringify(pendingRequests));
-  }, [pendingRequests]);
-
   // Handlers
   const handleSelectPerson = (person) => {
     setFocusPerson(person);
     setDetailModalPerson(person);
+    if (person?.id) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('person', person.id);
+      window.history.replaceState({}, '', url.toString());
+    }
   };
 
   const handleClaimRequest = (reqData) => {
@@ -321,26 +440,47 @@ export default function App() {
   };
 
   const handleUploadPhotoRequest = (photoData) => {
-    setPhotos(prev => [photoData, ...prev]);
-    savePhotoToCloud(photoData).catch(console.warn);
+    // Only send to pending_requests; published to `photos` after admin/moderator approval
     const req = {
       id: `photo_req_${Date.now()}`,
       type: 'NEW_PHOTO',
-      photoData
+      photoData,
+      requesterUid: currentUser?.uid || null
     };
-    setPendingRequests(prev => [req, ...prev]);
+    savePendingRequestToCloud(req).catch(console.warn);
+  };
+
+  const handleRequestTagPhoto = (photo, person) => {
+    const req = {
+      id: `tag_req_${Date.now()}`,
+      type: 'TAG_PHOTO',
+      photoId: photo.id,
+      photoTitle: photo.title,
+      personId: person.id,
+      personName: `${person.firstName} ${person.lastName}`,
+      requesterUid: currentUser?.uid || null
+    };
     savePendingRequestToCloud(req).catch(console.warn);
   };
 
   const handleAddPostRequest = (postData) => {
-    setPosts(prev => [postData, ...prev]);
-    saveWallPostToCloud(postData).catch(console.warn);
+    // Only send to pending_requests; published to `wall_posts` after admin/moderator approval
     const req = {
       id: `post_req_${Date.now()}`,
       type: 'NEW_POST',
-      postData
+      postData,
+      requesterUid: currentUser?.uid || null
     };
-    setPendingRequests(prev => [req, ...prev]);
+    savePendingRequestToCloud(req).catch(console.warn);
+  };
+
+  const handleSubmitHeritage = (heritageData) => {
+    const req = {
+      id: `heritage_req_${Date.now()}`,
+      type: 'NEW_HERITAGE',
+      heritageData,
+      requesterUid: currentUser?.uid || null
+    };
     savePendingRequestToCloud(req).catch(console.warn);
   };
 
@@ -359,6 +499,25 @@ export default function App() {
 
   const handleLikePost = (postId, newLikeCount) => {
     toggleLikeInCloud(postId, newLikeCount).catch(console.warn);
+  };
+
+  const handleDirectStaffEdit = (person, editForm) => {
+    const editFields = {
+      instagram: editForm.instagram || '',
+      facebook: editForm.facebook || '',
+      linkedin: editForm.linkedin || '',
+      profession: editForm.profession || '',
+      birthPlace: editForm.birthPlace || '',
+      burialPlace: editForm.burialPlace || '',
+      burialMapsUrl: editForm.burialMapsUrl || '',
+      nickname: editForm.nickname || '',
+      ...(editForm.avatar ? { avatar: editForm.avatar } : {}),
+      bio: editForm.bio || '',
+      verified: true
+    };
+    setPersons(prev => prev.map(p => (p.id === person.id ? { ...p, ...editFields } : p)));
+    setDetailModalPerson(prev => (prev && prev.id === person.id ? { ...prev, ...editFields } : prev));
+    approveEditInCloud(person.id, editFields, null).catch(console.warn);
   };
 
   const handleRequestEdit = (person, editForm) => {
@@ -454,8 +613,11 @@ export default function App() {
         facebook: request.editForm.facebook || '',
         linkedin: request.editForm.linkedin || '',
         profession: request.editForm.profession || '',
+        birthPlace: request.editForm.birthPlace || '',
         burialPlace: request.editForm.burialPlace || '',
+        burialMapsUrl: request.editForm.burialMapsUrl || '',
         nickname: request.editForm.nickname || '',
+        ...(request.editForm.avatar ? { avatar: request.editForm.avatar } : {}),
         bio: request.editForm.bio || '',
         verified: true
       };
@@ -476,17 +638,53 @@ export default function App() {
     } else if (request.type === 'CLAIM_PROFILE') {
       setPersons(prev => prev.map(p => {
         if (p.id === request.personId) {
-          return { ...p, verified: true };
+          return {
+            ...p,
+            verified: true,
+            ...(request.requesterUid ? { claimedByUid: request.requesterUid } : {})
+          };
         }
         return p;
       }));
 
-      // Bulut senkronizasyonu
-      approveEditInCloud(request.personId, { verified: true }, request.id).catch(console.warn);
+      // Bulut senkronizasyonu: persons <-> users bağlantısı
+      approveClaimInCloud(request.personId, request.requesterUid || null, request.id).catch(console.warn);
+
+    } else if (request.type === 'NEW_PHOTO' && request.photoData) {
+      setPhotos(prev => [request.photoData, ...prev]);
+      approvePhotoInCloud(request.photoData, request.id).catch(console.warn);
+
+    } else if (request.type === 'NEW_POST' && request.postData) {
+      setPosts(prev => [request.postData, ...prev]);
+      approvePostInCloud(request.postData, request.id).catch(console.warn);
+
+    } else if (request.type === 'NEW_HERITAGE' && request.heritageData) {
+      setHeritageItems(prev => [request.heritageData, ...prev]);
+      approveHeritageInCloud(request.heritageData, request.id).catch(console.warn);
+
+    } else if (request.type === 'TAG_PHOTO' && request.photoId && request.personId) {
+      setPhotos(prev => prev.map(ph => {
+        if (ph.id === request.photoId) {
+          const existing = ph.taggedPersons || [];
+          if (!existing.includes(request.personId)) {
+            return { ...ph, taggedPersons: [...existing, request.personId] };
+          }
+        }
+        return ph;
+      }));
+      approvePhotoTagInCloud(request.photoId, request.personId, request.id).catch(console.warn);
     }
 
     // Remove from pending
     setPendingRequests(prev => prev.filter(r => r.id !== request.id));
+  };
+
+  const handleUpdateUserRole = async (uid, newRole) => {
+    try {
+      await updateUserRoleInCloud(uid, newRole);
+    } catch (err) {
+      alert(`Rol güncellenemedi: ${err.message}`);
+    }
   };
 
   const handleRejectRequest = (request) => {
@@ -536,6 +734,7 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         persons={persons}
+        personsMap={personsMap}
         onSelectPerson={handleSelectPerson}
         claimedPerson={claimedPerson}
         onOpenClaimModal={() => setIsClaimModalOpen(true)}
@@ -550,10 +749,18 @@ export default function App() {
         onInstallPwa={handleInstallPwa}
         totalPersonsCount={persons.length}
         syncStatus={syncStatus}
+        pendingCount={pendingRequests.length}
       />
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 lg:p-8 space-y-6">
+        <Suspense fallback={<div className="p-10 text-center text-xs text-stone-500 font-semibold">Yükleniyor...</div>}>
+        {isLoadingBaseTree && persons.length === 0 ? (
+          <div className="p-16 text-center space-y-2">
+            <div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
+            <div className="text-xs font-bold text-stone-600">Sunmanlar Soyağacı yükleniyor...</div>
+          </div>
+        ) : null}
         
         {/* TAB 1: Soyağacı Görünümü */}
         {activeTab === 'tree' && (
@@ -564,24 +771,33 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-stone-700">Görünüm:</span>
                 <div className="flex items-center bg-stone-100 p-1 rounded-xl">
-                  <button
-                    onClick={() => setTreeViewMode('tree')}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      treeViewMode === 'tree' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
-                    }`}
-                  >
-                    <GitFork className="w-3.5 h-3.5" />
-                    <span>Şema Ağacı</span>
-                  </button>
-                  <button
-                    onClick={() => setTreeViewMode('list')}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                      treeViewMode === 'list' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
-                    }`}
-                  >
-                    <List className="w-3.5 h-3.5" />
-                    <span>Rehber / Liste</span>
-                  </button>
+                    <button
+                      onClick={() => setTreeViewMode('tree')}
+                      className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                        treeViewMode === 'tree' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
+                      }`}
+                    >
+                      <GitFork className="w-3.5 h-3.5" />
+                      <span>Şema Ağacı</span>
+                    </button>
+                    <button
+                      onClick={() => setTreeViewMode('fan')}
+                      className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                        treeViewMode === 'fan' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
+                      }`}
+                    >
+                      <Compass className="w-3.5 h-3.5" />
+                      <span>Yelpaze</span>
+                    </button>
+                    <button
+                      onClick={() => setTreeViewMode('list')}
+                      className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                        treeViewMode === 'list' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
+                      }`}
+                    >
+                      <List className="w-3.5 h-3.5" />
+                      <span>Rehber / Liste</span>
+                    </button>
                 </div>
               </div>
 
@@ -640,7 +856,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Tree Component or List Component */}
+            {/* Tree Component, Fan Chart or List Component */}
             {treeViewMode === 'tree' ? (
               <InteractiveTree
                 persons={persons}
@@ -655,6 +871,13 @@ export default function App() {
                 }}
                 onQuickAdd={handleQuickAdd}
               />
+            ) : treeViewMode === 'fan' ? (
+              <FanChartViewer
+                focusPerson={focusPerson}
+                personsMap={personsMap}
+                onSelectPerson={setFocusPerson}
+                onOpenDetails={setDetailModalPerson}
+              />
             ) : (
               <ListViewer
                 persons={persons}
@@ -664,11 +887,16 @@ export default function App() {
               />
             )}
 
-            {/* Quick Birthdays Banner in Tree View */}
+            {/* Quick Birthdays Banner & Family Stats in Tree View */}
             <BirthdaysWidget
               persons={persons}
               onSelectPerson={handleSelectPerson}
               onOpenWallForWish={() => setActiveTab('wall')}
+            />
+            <StatsWidget
+              persons={persons}
+              personsMap={personsMap}
+              onSelectPerson={handleSelectPerson}
             />
 
           </div>
@@ -682,9 +910,12 @@ export default function App() {
             persons={persons}
             onSelectPerson={handleSelectPerson}
             onRequestUploadPhoto={handleUploadPhotoRequest}
+            onRequestTagPhoto={handleRequestTagPhoto}
             initialUploadOpen={!!photoUploadPreselectedPersonId}
             pretaggedPersonId={photoUploadPreselectedPersonId}
             onCloseUpload={() => setPhotoUploadPreselectedPersonId(null)}
+            canViewFamily={canViewFamily}
+            onOpenClaimModal={() => setIsClaimModalOpen(true)}
           />
         )}
 
@@ -696,10 +927,28 @@ export default function App() {
             claimedPerson={claimedPerson}
             onAddComment={handleAddComment}
             onLikePost={handleLikePost}
+            canViewFamily={canViewFamily}
+            onOpenClaimModal={() => setIsClaimModalOpen(true)}
           />
         )}
 
-        {/* TAB 4: Özel Günler & Hatıralar */}
+        {/* TAB 4: Keşfet (Zaman Tüneli, Şehirler, Meslek Rehberi, Miras & Bilgi Yarışması) */}
+        {activeTab === 'explore' && (
+          <CommunityHub
+            persons={persons}
+            personsMap={personsMap}
+            photos={photos}
+            heritageItems={heritageItems}
+            onSubmitHeritage={handleSubmitHeritage}
+            claimedPerson={claimedPerson}
+            onSelectPerson={handleSelectPerson}
+            onOpenGallery={() => setActiveTab('gallery')}
+            canViewFamily={canViewFamily}
+            onOpenClaimModal={() => setIsClaimModalOpen(true)}
+          />
+        )}
+
+        {/* TAB 5: Özel Günler & Hatıralar */}
         {activeTab === 'special' && (
           <div className="space-y-6">
             <BirthdaysWidget
@@ -709,6 +958,7 @@ export default function App() {
             />
           </div>
         )}
+        </Suspense>
 
       </main>
 
@@ -724,7 +974,8 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Modals */}
+      {/* Modals (Lazy-loaded on demand) */}
+      <Suspense fallback={null}>
       <PersonModal
         person={detailModalPerson}
         onClose={() => setDetailModalPerson(null)}
@@ -742,15 +993,22 @@ export default function App() {
           setPosterTargetPerson(p);
           setIsPosterModalOpen(true);
         }}
+        canViewFamily={canViewFamily}
+        onOpenClaimModal={() => setIsClaimModalOpen(true)}
+        isStaff={isStaffRole(currentUserProfile?.role)}
+        onDirectStaffEdit={handleDirectStaffEdit}
       />
 
       <ClaimProfileModal
         isOpen={isClaimModalOpen}
         onClose={() => setIsClaimModalOpen(false)}
         persons={persons}
+        personsMap={personsMap}
         onClaimRequest={handleClaimRequest}
         currentClaimedPerson={claimedPerson}
         onUnclaim={handleUnclaim}
+        currentUser={currentUser}
+        currentUserProfile={currentUserProfile}
       />
 
       <AddPersonModal
@@ -760,7 +1018,9 @@ export default function App() {
           setQuickAddPrefill(null);
         }}
         persons={persons}
+        personsMap={personsMap}
         onAddRequest={handleAddRequest}
+        onSelectExistingPerson={handleSelectPerson}
         prefillData={quickAddPrefill}
         claimedPerson={claimedPerson}
       />
@@ -773,11 +1033,17 @@ export default function App() {
         onRejectRequest={handleRejectRequest}
         totalPersonsCount={persons.length}
         allPersons={persons}
+        personsMap={personsMap}
         syncStatus={syncStatus}
         cloudSystemInfo={cloudSystemInfo}
         onForceRefresh={handleForceCloudRefresh}
         onRunMigration={handleRunMigration}
         migrationProgress={migrationProgress}
+        currentUser={currentUser}
+        currentUserProfile={currentUserProfile}
+        authLoading={authLoading}
+        usersList={usersList}
+        onUpdateUserRole={handleUpdateUserRole}
       />
 
       <KinshipModal
@@ -807,6 +1073,7 @@ export default function App() {
         initialRootPerson={posterTargetPerson || focusPerson}
         claimedPerson={claimedPerson}
       />
+      </Suspense>
 
     </div>
   );

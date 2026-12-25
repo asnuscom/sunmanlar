@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   GitFork, 
   Search, 
@@ -16,11 +16,13 @@ import {
   DownloadCloud,
   Cloud
 } from 'lucide-react';
+import { matchesPersonSearch, getParentSummary } from '../utils/textHelper';
 
 export default function Navbar({ 
   activeTab, 
   setActiveTab, 
   persons, 
+  personsMap = {},
   onSelectPerson, 
   claimedPerson, 
   onOpenClaimModal,
@@ -31,18 +33,29 @@ export default function Navbar({
   pwaInstallPrompt,
   onInstallPwa,
   totalPersonsCount,
-  syncStatus = 'connected'
+  syncStatus = 'connected',
+  pendingCount = 0
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [fontScale, setFontScale] = useState(() => {
+    const saved = localStorage.getItem('sunmanlar_font_scale');
+    return saved ? Number(saved) : 100;
+  });
 
-  // Filter search results
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${fontScale}%`;
+    localStorage.setItem('sunmanlar_font_scale', String(fontScale));
+  }, [fontScale]);
+
+  const cycleFontScale = () => {
+    setFontScale(prev => (prev === 100 ? 112 : prev === 112 ? 124 : 100));
+  };
+
+  // Filter search results (Turkish-aware + father/mother name matching)
   const searchResults = searchQuery.trim().length >= 2 
-    ? persons.filter(p => {
-        const full = `${p.firstName} ${p.lastName} ${p.maidenName || ''} ${p.nickname || ''}`.toLowerCase();
-        return full.includes(searchQuery.toLowerCase());
-      }).slice(0, 8)
+    ? persons.filter(p => matchesPersonSearch(p, searchQuery, personsMap)).slice(0, 15)
     : [];
 
   const handleSelectSearchResult = (person) => {
@@ -55,6 +68,7 @@ export default function Navbar({
     { id: 'tree', label: 'Soyağacı', icon: GitFork },
     { id: 'gallery', label: 'Fotoğraf Köşesi', icon: Camera },
     { id: 'wall', label: 'Aile Duvarı', icon: MessageSquare },
+    { id: 'explore', label: 'Keşfet', icon: Compass },
     { id: 'special', label: 'Özel Günler', icon: Cake },
   ];
 
@@ -154,31 +168,47 @@ export default function Navbar({
                     Arama Sonuçları ({searchResults.length})
                   </div>
                   <div className="max-h-64 overflow-y-auto divide-y divide-stone-100">
-                    {searchResults.map(p => (
-                      <div
-                        key={p.id}
-                        onClick={() => handleSelectSearchResult(p)}
-                        className="p-2.5 hover:bg-amber-50/80 cursor-pointer flex items-center justify-between transition-colors"
-                      >
-                        <div>
-                          <div className="text-xs font-semibold text-stone-900">
-                            {p.firstName} {p.lastName}
+                    {searchResults.map(p => {
+                      const parentInfo = getParentSummary(p, personsMap);
+                      return (
+                        <div
+                          key={p.id}
+                          onClick={() => handleSelectSearchResult(p)}
+                          className="p-2.5 hover:bg-amber-50/80 cursor-pointer flex items-center justify-between gap-2 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-stone-900 truncate">
+                              {p.firstName} {p.lastName}
+                            </div>
+                            <div className="text-[10px] text-stone-500 truncate">
+                              {parentInfo ? parentInfo : (p.gender === 'male' ? 'Erkek' : 'Kadın')}
+                              {p.birthDate ? ` • D: ${p.birthDate.slice(0, 4)}` : ''}
+                              {p.deathDate ? ` • Ö: ${p.deathDate.slice(0, 4)}` : ''}
+                            </div>
                           </div>
-                          <div className="text-[10px] text-stone-500">
-                            {p.gender === 'male' ? 'Erkek' : 'Kadın'}
-                            {p.birthDate ? ` • D: ${p.birthDate}` : ''}
-                            {p.deathDate ? ` • Ö: ${p.deathDate}` : ''}
-                          </div>
+                          <span className="text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/50 shrink-0">
+                            Odaklan
+                          </span>
                         </div>
-                        <span className="text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/50">
-                          Odaklan
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
             </div>
+
+            {/* Büyükler için Yazı Büyütme (A+) */}
+            <button
+              onClick={cycleFontScale}
+              className={`px-2 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
+                fontScale > 100
+                  ? 'bg-amber-100 text-amber-900 border-amber-300'
+                  : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
+              }`}
+              title="Yazı boyutunu büyüt / sıfırla (Büyükler için kolay okuma)"
+            >
+              {fontScale === 100 ? 'A+' : fontScale === 112 ? 'A++' : 'A'}
+            </button>
 
             {/* PWA Install Button (if prompt ready) */}
             {pwaInstallPrompt && (
@@ -222,14 +252,22 @@ export default function Navbar({
               <span className="hidden sm:inline">Ağaca Ekle</span>
             </button>
 
-            {/* Admin Girişi */}
+            {/* Admin Girişi + Onay Bekleyen Talep Bildirim Rozeti */}
             <button
               id="nav-admin-btn"
               onClick={onOpenAdminModal}
-              className="p-2 text-stone-500 hover:text-amber-700 hover:bg-stone-100 rounded-xl transition-colors bg-stone-50 border border-stone-200"
-              title="Yönetici Paneli"
+              className="relative p-2 text-stone-500 hover:text-amber-700 hover:bg-stone-100 rounded-xl transition-colors bg-stone-50 border border-stone-200"
+              title={pendingCount > 0 ? `Yönetici Paneli (${pendingCount} onay bekleyen talep)` : 'Yönetici Paneli'}
             >
               <Shield className="w-4 h-4 text-amber-700" />
+              {pendingCount > 0 && (
+                <span
+                  aria-label={`${pendingCount} onay bekleyen talep`}
+                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center shadow-xs"
+                >
+                  {pendingCount > 99 ? '99+' : pendingCount}
+                </span>
+              )}
             </button>
 
             {/* Mobile Hamburger Button */}

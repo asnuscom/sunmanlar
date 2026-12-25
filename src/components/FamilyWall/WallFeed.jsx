@@ -12,10 +12,23 @@ import {
   X,
   ShieldCheck,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Lock,
+  Globe,
+  Youtube,
+  Share2
 } from 'lucide-react';
+import { extractYouTubeId } from '../../utils/textHelper';
 
-export default function WallFeed({ posts, onAddPost, claimedPerson, onAddComment, onLikePost }) {
+export default function WallFeed({ 
+  posts, 
+  onAddPost, 
+  claimedPerson, 
+  onAddComment, 
+  onLikePost,
+  canViewFamily = false,
+  onOpenClaimModal
+}) {
   const [activeCategory, setActiveCategory] = useState('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [openComments, setOpenComments] = useState({});
@@ -24,6 +37,8 @@ export default function WallFeed({ posts, onAddPost, claimedPerson, onAddComment
     title: '',
     content: '',
     category: 'anı',
+    visibility: 'public',
+    youtubeUrl: '',
     authorName: claimedPerson ? `${claimedPerson.firstName} ${claimedPerson.lastName}` : ''
   });
   const [postSubmitted, setPostSubmitted] = useState(false);
@@ -37,7 +52,10 @@ export default function WallFeed({ posts, onAddPost, claimedPerson, onAddComment
     { id: 'taziye', label: '🤍 Taziye & Dua' },
   ];
 
+  const hiddenFamilyCount = posts.filter(p => p.visibility === 'family' && !canViewFamily).length;
+
   const filteredPosts = posts.filter(post => {
+    if (post.visibility === 'family' && !canViewFamily) return false;
     if (activeCategory === 'ALL') return true;
     return post.category === activeCategory;
   });
@@ -107,6 +125,8 @@ export default function WallFeed({ posts, onAddPost, claimedPerson, onAddComment
         title: '',
         content: '',
         category: 'anı',
+        visibility: 'public',
+        youtubeUrl: '',
         authorName: ''
       });
     }, 2000);
@@ -153,6 +173,26 @@ export default function WallFeed({ posts, onAddPost, claimedPerson, onAddComment
         ))}
       </div>
 
+      {/* Hidden family-only notice */}
+      {hiddenFamilyCount > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              <strong>{hiddenFamilyCount}</strong> adet yalnızca doğrulanmış aile üyelerine özel paylaşım gizlendi.
+            </span>
+          </div>
+          {onOpenClaimModal && (
+            <button
+              onClick={onOpenClaimModal}
+              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[11px] font-bold shrink-0"
+            >
+              Üye Girişi / Doğrula
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Posts Feed */}
       <div className="space-y-4">
         {filteredPosts.map(post => {
@@ -178,35 +218,78 @@ export default function WallFeed({ posts, onAddPost, claimedPerson, onAddComment
                   </div>
                 </div>
 
-                <span className="text-[10px] font-bold uppercase tracking-wider bg-stone-100 text-stone-600 px-2.5 py-1 rounded-full">
-                  {post.category === 'duyuru' && '📢 Duyuru'}
-                  {post.category === 'anı' && '🕊️ Anı'}
-                  {post.category === 'tebrik' && '🎉 Tebrik'}
-                  {post.category === 'taziye' && '🤍 Taziye'}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  {post.visibility === 'family' && (
+                    <span className="text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-1 rounded-full flex items-center gap-1">
+                      <Lock className="w-2.5 h-2.5" />
+                      <span>Sadece Aile</span>
+                    </span>
+                  )}
+                  <span className="text-[10px] font-bold uppercase tracking-wider bg-stone-100 text-stone-600 px-2.5 py-1 rounded-full">
+                    {post.category === 'duyuru' && '📢 Duyuru'}
+                    {post.category === 'anı' && '🕊️ Anı'}
+                    {post.category === 'tebrik' && '🎉 Tebrik'}
+                    {post.category === 'taziye' && '🤍 Taziye'}
+                  </span>
+                </div>
               </div>
 
               {/* Title & Content */}
-              <div>
-                <h3 className="font-bold text-base text-stone-900 mb-1">{post.title}</h3>
-                <p className="text-xs text-stone-700 leading-relaxed whitespace-pre-line">
-                  {post.content}
-                </p>
+              <div className="space-y-3">
+                <div>
+                  <h3 className="font-bold text-base text-stone-900 mb-1">{post.title}</h3>
+                  <p className="text-xs text-stone-700 leading-relaxed whitespace-pre-line">
+                    {post.content}
+                  </p>
+                </div>
+
+                {/* YouTube Embedded Video Frame */}
+                {(() => {
+                  const ytId = extractYouTubeId(post.youtubeUrl);
+                  if (!ytId) return null;
+                  return (
+                    <div className="relative w-full aspect-video rounded-2xl overflow-hidden border border-stone-200 bg-black shadow-xs">
+                      <iframe
+                        src={`https://www.youtube-nocookie.com/embed/${ytId}`}
+                        title={post.title || 'YouTube Video'}
+                        className="absolute inset-0 w-full h-full"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        loading="lazy"
+                      />
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Actions Footer */}
-              <div className="pt-3 border-t border-stone-100 flex items-center justify-between">
-                <button
-                  onClick={() => handleLike(post.id)}
-                  className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors ${
-                    isLiked 
-                      ? 'bg-rose-50 text-rose-600' 
-                      : 'text-stone-500 hover:bg-stone-50 hover:text-stone-800'
-                  }`}
-                >
-                  <Heart className={`w-4 h-4 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`} />
-                  <span>{totalLikes} Beğeni</span>
-                </button>
+              <div className="pt-3 border-t border-stone-100 flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => handleLike(post.id)}
+                    className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors ${
+                      isLiked 
+                        ? 'bg-rose-50 text-rose-600' 
+                        : 'text-stone-500 hover:bg-stone-50 hover:text-stone-800'
+                    }`}
+                  >
+                    <Heart className={`w-4 h-4 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`} />
+                    <span>{totalLikes} Beğeni</span>
+                  </button>
+
+                  {post.visibility !== 'family' && (
+                    <a
+                      href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(window.location.href)}&quote=${encodeURIComponent(`${post.title} — Sunmanlar Aile Portalı`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 px-2.5 py-1.5 rounded-xl transition-colors"
+                      title="Facebook'ta Paylaş"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Facebook</span>
+                    </a>
+                  )}
+                </div>
 
                 <button
                   onClick={() => toggleComments(post.id)}
@@ -309,18 +392,31 @@ export default function WallFeed({ posts, onAddPost, claimedPerson, onAddComment
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Kategori</label>
-                  <select
-                    value={postForm.category}
-                    onChange={(e) => setPostForm({ ...postForm, category: e.target.value })}
-                    className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none"
-                  >
-                    <option value="anı">🕊️ Hatıra & Anı</option>
-                    <option value="duyuru">📢 Aile Duyurusu</option>
-                    <option value="tebrik">🎉 Doğum Günü & Tebrik</option>
-                    <option value="taziye">🤍 Taziye & Dua</option>
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Kategori</label>
+                    <select
+                      value={postForm.category}
+                      onChange={(e) => setPostForm({ ...postForm, category: e.target.value })}
+                      className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none"
+                    >
+                      <option value="anı">🕊️ Hatıra & Anı</option>
+                      <option value="duyuru">📢 Aile Duyurusu</option>
+                      <option value="tebrik">🎉 Doğum Günü & Tebrik</option>
+                      <option value="taziye">🤍 Taziye & Dua</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Kimler Görebilir?</label>
+                    <select
+                      value={postForm.visibility}
+                      onChange={(e) => setPostForm({ ...postForm, visibility: e.target.value })}
+                      className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none"
+                    >
+                      <option value="public">🌍 Herkese Açık</option>
+                      <option value="family">🔒 Sadece Aile Üyeleri</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div>
@@ -345,6 +441,25 @@ export default function WallFeed({ posts, onAddPost, claimedPerson, onAddComment
                     onChange={(e) => setPostForm({ ...postForm, content: e.target.value })}
                     className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-amber-500"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1 flex items-center gap-1.5">
+                    <Youtube className="w-3.5 h-3.5 text-rose-600" />
+                    <span>YouTube Video Linki (Opsiyonel)</span>
+                  </label>
+                  <input 
+                    type="url" 
+                    placeholder="https://www.youtube.com/watch?v=... veya https://youtu.be/..."
+                    value={postForm.youtubeUrl}
+                    onChange={(e) => setPostForm({ ...postForm, youtubeUrl: e.target.value })}
+                    className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-amber-500"
+                  />
+                  {postForm.youtubeUrl && !extractYouTubeId(postForm.youtubeUrl) && (
+                    <span className="text-[10px] text-rose-600 font-medium mt-1 block">
+                      Geçerli bir YouTube bağlantısı girin (watch, youtu.be veya shorts).
+                    </span>
+                  )}
                 </div>
 
                 <button 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   User, 
@@ -21,10 +21,16 @@ import {
   ExternalLink,
   ChevronRight,
   Plus,
-  FileText
+  FileText,
+  Lock,
+  Share2,
+  Check,
+  MessageCircle,
+  Sparkles
 } from 'lucide-react';
 import { findKinshipPath } from '../utils/relationshipCalculator';
 import { getPersonBranch, getPersonGeneration } from '../utils/branchHelper';
+import { uploadImageFile } from '../services/firebase';
 
 export default function PersonModal({ 
   person, 
@@ -36,23 +42,65 @@ export default function PersonModal({
   onOpenPhoto,
   onRequestEdit,
   onOpenPhotoUpload,
-  onOpenPoster
+  onOpenPoster,
+  canViewFamily = false,
+  onOpenClaimModal,
+  isStaff = false,
+  onDirectStaffEdit
 }) {
-  if (!person) return null;
-
+  const [copiedLink, setCopiedLink] = useState(false);
   const [activeTab, setActiveTab] = useState('details'); // details, kinship, photos, edit
   const [editForm, setEditForm] = useState({
-    instagram: person.instagram || '',
-    facebook: person.facebook || '',
-    linkedin: person.linkedin || '',
-    profession: person.profession || '',
-    birthPlace: person.birthPlace || '',
-    burialPlace: person.burialPlace || '',
-    nickname: person.nickname || person.lakap || '',
-    bio: person.bio || '',
+    instagram: person?.instagram || '',
+    facebook: person?.facebook || '',
+    linkedin: person?.linkedin || '',
+    profession: person?.profession || '',
+    birthPlace: person?.birthPlace || '',
+    burialPlace: person?.burialPlace || '',
+    burialMapsUrl: person?.burialMapsUrl || '',
+    nickname: person?.nickname || person?.lakap || '',
+    avatar: person?.avatar || '',
+    bio: person?.bio || '',
     notes: ''
   });
   const [editSubmitted, setEditSubmitted] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+
+  // Sync editForm whenever selected person changes (prevents overwriting wrong person's data!)
+  useEffect(() => {
+    if (!person) return;
+    setActiveTab('details');
+    setEditSubmitted(false);
+    setEditForm({
+      instagram: person.instagram || '',
+      facebook: person.facebook || '',
+      linkedin: person.linkedin || '',
+      profession: person.profession || '',
+      birthPlace: person.birthPlace || '',
+      burialPlace: person.burialPlace || '',
+      burialMapsUrl: person.burialMapsUrl || '',
+      nickname: person.nickname || person.lakap || '',
+      avatar: person.avatar || '',
+      bio: person.bio || '',
+      notes: ''
+    });
+  }, [person?.id]);
+
+  const handleAvatarFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingAvatar(true);
+    try {
+      const url = await uploadImageFile(file, 'avatars');
+      setEditForm(prev => ({ ...prev, avatar: url }));
+    } catch (err) {
+      console.warn('Avatar yükleme hatası:', err);
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+  if (!person) return null;
 
   // Relationships
   const father = person.fatherId ? personsMap[person.fatherId] : null;
@@ -74,8 +122,10 @@ export default function PersonModal({
     });
   }
 
-  // Tagged photos
-  const taggedPhotos = photos.filter(ph => ph.taggedPersons && ph.taggedPersons.includes(person.id));
+  // Tagged photos (respect visibility)
+  const taggedPhotos = photos.filter(
+    ph => ph.taggedPersons && ph.taggedPersons.includes(person.id) && (ph.visibility !== 'family' || canViewFamily)
+  );
 
   // Branch & Generation
   const branch = getPersonBranch(person, personsMap);
@@ -88,17 +138,60 @@ export default function PersonModal({
 
   const handleEditSubmit = (e) => {
     e.preventDefault();
-    if (onRequestEdit) {
+    if (isStaff && onDirectStaffEdit) {
+      onDirectStaffEdit(person, editForm);
+    } else if (onRequestEdit) {
       onRequestEdit(person, editForm);
     }
     setEditSubmitted(true);
     setTimeout(() => {
       setEditSubmitted(false);
       setActiveTab('details');
-    }, 2000);
+    }, 1800);
   };
 
   const isAlive = !person.deathDate;
+  const canSeePrivateDetails = !isAlive || canViewFamily;
+
+  const handleWhatsAppInvite = () => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?person=${encodeURIComponent(person.id)}`;
+    const msg = `Selam ${person.firstName}, Sunmanlar Ailesi soyağacında senin profilini buldum! Fotoğrafını, bilgilerini ve akrabalarını buradan görebilirsin: ${shareUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleFacebookShare = () => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?person=${encodeURIComponent(person.id)}`;
+    const quote = `${person.firstName} ${person.lastName} — Sunmanlar Ailesi Soyağacı`;
+    window.open(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(quote)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  };
+
+  const missingHints = [];
+  if (taggedPhotos.length === 0 && !person.avatar) missingHints.push('fotoğraf');
+  if (!person.birthDate) missingHints.push('doğum yılı');
+  if (!person.bio) missingHints.push('kısa biyografi');
+  if (!isAlive && !person.burialPlace) missingHints.push('kabir bilgisi');
+
+  const handleShareProfile = async () => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?person=${encodeURIComponent(person.id)}`;
+    const shareTitle = `${person.firstName} ${person.lastName} — Sunmanlar Soyağacı`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: shareTitle, url: shareUrl });
+        return;
+      } catch (_) {}
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch (_) {
+      window.prompt('Profil bağlantısı:', shareUrl);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-900/60 backdrop-blur-xs animate-in fade-in duration-150">
@@ -164,7 +257,11 @@ export default function PersonModal({
                 <span className="text-[11px] text-amber-200 font-medium">
                   {generation}. Kuşak
                 </span>
-                {person.birthDate && <span>• D: {person.birthDate}</span>}
+                {person.birthDate && (
+                  <span>
+                    • D: {canSeePrivateDetails ? person.birthDate : person.birthDate.slice(0, 4)}
+                  </span>
+                )}
                 {person.deathDate && <span>• Ö: {person.deathDate}</span>}
               </div>
             </div>
@@ -173,47 +270,92 @@ export default function PersonModal({
           {/* Social Media Links Header */}
           <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-white/10 flex-wrap">
             <div className="flex items-center gap-2">
-              <span className="text-[11px] text-amber-200 font-medium">Sosyal Medya:</span>
-              {person.instagram && (
-                <a 
-                  href={person.instagram.startsWith('http') ? person.instagram : `https://instagram.com/${person.instagram}`}
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-white transition-colors"
-                  title="Instagram Profili"
+              <span className="text-[11px] text-amber-200 font-medium">İletişim / Sosyal:</span>
+              {!canSeePrivateDetails ? (
+                <button
+                  onClick={() => {
+                    onClose();
+                    if (onOpenClaimModal) onOpenClaimModal();
+                  }}
+                  className="text-[11px] bg-black/25 hover:bg-black/35 text-amber-100 px-2.5 py-1 rounded-lg flex items-center gap-1 border border-white/15 transition-colors"
+                  title="Yaşayan akrabaların iletişim ve sosyal medya bilgileri gizlilik gereği yalnızca doğrulanmış aile üyelerine açıktır"
                 >
-                  <Instagram className="w-4 h-4" />
-                </a>
-              )}
-              {person.facebook && (
-                <a 
-                  href={person.facebook.startsWith('http') ? person.facebook : `https://facebook.com/${person.facebook}`}
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-white transition-colors"
-                  title="Facebook Profili"
-                >
-                  <Facebook className="w-4 h-4" />
-                </a>
-              )}
-              {person.linkedin && (
-                <a 
-                  href={person.linkedin.startsWith('http') ? person.linkedin : `https://linkedin.com/in/${person.linkedin}`}
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-white transition-colors"
-                  title="LinkedIn Profili"
-                >
-                  <Linkedin className="w-4 h-4" />
-                </a>
-              )}
-              {!person.instagram && !person.facebook && !person.linkedin && (
-                <span className="text-[11px] text-amber-300/80 italic">Henüz eklenmedi</span>
+                  <Lock className="w-3 h-3 text-amber-300" />
+                  <span>Sadece Aile Üyelerine Açık</span>
+                </button>
+              ) : (
+                <>
+                  {person.instagram && (
+                    <a 
+                      href={person.instagram.startsWith('http') ? person.instagram : `https://instagram.com/${person.instagram}`}
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-white transition-colors"
+                      title="Instagram Profili"
+                    >
+                      <Instagram className="w-4 h-4" />
+                    </a>
+                  )}
+                  {person.facebook && (
+                    <a 
+                      href={person.facebook.startsWith('http') ? person.facebook : `https://facebook.com/${person.facebook}`}
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-white transition-colors"
+                      title="Facebook Profili"
+                    >
+                      <Facebook className="w-4 h-4" />
+                    </a>
+                  )}
+                  {person.linkedin && (
+                    <a 
+                      href={person.linkedin.startsWith('http') ? person.linkedin : `https://linkedin.com/in/${person.linkedin}`}
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg text-white transition-colors"
+                      title="LinkedIn Profili"
+                    >
+                      <Linkedin className="w-4 h-4" />
+                    </a>
+                  )}
+                  {!person.instagram && !person.facebook && !person.linkedin && (
+                    <span className="text-[11px] text-amber-300/80 italic">Henüz eklenmedi</span>
+                  )}
+                </>
               )}
             </div>
 
-            {/* Ağaçta Odakla & Poster Butonları */}
+            {/* Ağaçta Odakla, Paylaş & Poster Butonları */}
             <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                onClick={handleShareProfile}
+                className="px-2.5 py-1 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-bold flex items-center gap-1 border border-white/20 transition-colors"
+                title="Profil bağlantısını kopyala veya paylaş"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Share2 className="w-3.5 h-3.5 text-amber-200" />}
+                <span>{copiedLink ? 'Kopyalandı' : 'Paylaş'}</span>
+              </button>
+
+              {isAlive && (
+                <button
+                  onClick={handleWhatsAppInvite}
+                  className="px-2.5 py-1 bg-emerald-500/80 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 border border-emerald-300/30 transition-colors"
+                  title="Bu kişiyi WhatsApp üzerinden profiline davet et"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp</span>
+                </button>
+              )}
+
+              <button
+                onClick={handleFacebookShare}
+                className="px-2.5 py-1 bg-blue-600/85 hover:bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center gap-1 border border-blue-300/30 transition-colors"
+                title="Facebook'ta paylaş"
+              >
+                <Facebook className="w-3.5 h-3.5" />
+                <span>Facebook</span>
+              </button>
+
               <button
                 onClick={() => {
                   onSelectPerson(person);
@@ -315,6 +457,24 @@ export default function PersonModal({
         {/* Tab 1: Aile & Bilgiler */}
         {activeTab === 'details' && (
           <div className="p-6 overflow-y-auto space-y-5">
+
+            {/* Eksik Bilgi İpucu (Ancestry Leaf Hint tarzı) */}
+            {missingHints.length > 0 && (
+              <div className="p-3 bg-amber-50/80 border border-amber-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-amber-950">
+                  <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    Bu profilde <strong>{missingHints.slice(0, 2).join(' ve ')}</strong> eksik. Bildiklerinizi ekleyerek aile hafızasına katkı sağlayabilirsiniz.
+                  </span>
+                </div>
+                <button
+                  onClick={() => setActiveTab('edit')}
+                  className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[11px] font-bold shrink-0"
+                >
+                  Katkıda Bulun
+                </button>
+              </div>
+            )}
             
             {/* Temel Bilgiler & Kabir Haritası */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -337,13 +497,13 @@ export default function PersonModal({
                     </div>
                   </div>
                   <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(person.burialPlace)}`}
+                    href={person.burialMapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(person.burialPlace)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="p-1.5 bg-white border border-stone-200 hover:bg-amber-50 text-amber-700 rounded-lg flex items-center gap-1 text-[11px] font-semibold transition-colors"
-                    title="Google Haritalar'da Konum Aç"
+                    title="Google Haritalar'da Yol Tarifi Al"
                   >
-                    <span>Harita</span>
+                    <span>Yol Tarifi</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
@@ -605,14 +765,47 @@ export default function PersonModal({
               </div>
             ) : (
               <form onSubmit={handleEditSubmit} className="space-y-4">
-                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-                  <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                  isStaff
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}>
+                  <ShieldCheck className={`w-4 h-4 shrink-0 mt-0.5 ${isStaff ? 'text-emerald-700' : 'text-amber-700'}`} />
                   <span>
-                    Bu bilgileri siz düzenleyebilirsiniz; doğruluğu korumak adına tüm güncellemeler <strong>admin onayından sonra</strong> canlıya geçer.
+                    {isStaff
+                      ? <><strong>Yönetici / Moderatör Modu:</strong> Yaptığınız değişiklikler onay beklemeden doğrudan canlı soyağacına kaydedilir.</>
+                      : <>Bu bilgileri siz düzenleyebilirsiniz; doğruluğu korumak adına tüm güncellemeler <strong>admin onayından sonra</strong> canlıya geçer.</>
+                    }
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Profil Fotoğrafı (Avatar) Yükleme */}
+                  <div className="sm:col-span-2 p-3 bg-stone-50 border border-stone-200 rounded-2xl flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-800 font-bold flex items-center justify-center overflow-hidden shrink-0 border border-amber-200">
+                      {editForm.avatar ? (
+                        <img src={editForm.avatar} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <span>{person.firstName[0]}</span>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                        Profil Fotoğrafı (Vesikalık / Portre)
+                      </label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleAvatarFileChange}
+                        disabled={isUploadingAvatar}
+                        className="w-full text-[11px] text-stone-600 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-amber-100 file:text-amber-800 hover:file:bg-amber-200 cursor-pointer"
+                      />
+                      {isUploadingAvatar && (
+                        <span className="text-[10px] text-amber-700 font-semibold">Fotoğraf sıkıştırılıp yükleniyor...</span>
+                      )}
+                    </div>
+                  </div>
+
                   <div>
                     <label className="block text-[11px] font-bold text-stone-700 mb-1">Bilinen Lakap (Varsa)</label>
                     <input 
@@ -684,6 +877,17 @@ export default function PersonModal({
                       className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-amber-500"
                     />
                   </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-stone-700 mb-1">Kabir Google Maps Konum Linki (Opsiyonel)</label>
+                    <input 
+                      type="url" 
+                      placeholder="https://maps.google.com/?q=..."
+                      value={editForm.burialMapsUrl}
+                      onChange={(e) => setEditForm({ ...editForm, burialMapsUrl: e.target.value })}
+                      className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-amber-500"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -710,10 +914,14 @@ export default function PersonModal({
 
                 <button 
                   type="submit"
-                  className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-md shadow-amber-600/20 flex items-center justify-center gap-1.5 transition-colors"
+                  className={`w-full py-2.5 text-white rounded-xl text-xs font-bold shadow-md flex items-center justify-center gap-1.5 transition-colors ${
+                    isStaff
+                      ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
+                      : 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/20'
+                  }`}
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Onaya Gönder</span>
+                  <span>{isStaff ? 'Doğrudan Kaydet (Yönetici)' : 'Onaya Gönder'}</span>
                 </button>
               </form>
             )}

@@ -19,11 +19,11 @@ import {
 } from 'lucide-react';
 
 export default function MemorialsAndArchiveModal({ isOpen, onClose, onSelectPerson, personsMap }) {
-  if (!isOpen) return null;
-
   const [activeTab, setActiveTab] = useState('cemeteries'); // cemeteries, documents, audio
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState(null);
+
+  if (!isOpen) return null;
 
   // Aile Mezarlıkları
   const CEMETERIES = [

@@ -14,9 +14,11 @@ import {
   Users,
   Baby,
   Plus,
-  UserPlus
+  UserPlus,
+  ChevronRight
 } from 'lucide-react';
 import { getPersonBranch } from '../../utils/branchHelper';
+import { getAncestorBreadcrumb } from '../../utils/treeStatsHelper';
 
 export default function InteractiveTree({ 
   persons, 
@@ -402,6 +404,34 @@ export default function InteractiveTree({
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
     >
+      {/* Kökten Seçili Kişiye Kırıntı Yolu (Lineage Breadcrumb) */}
+      {(() => {
+        const breadcrumb = getAncestorBreadcrumb(focusPerson, personsMap);
+        if (breadcrumb.length <= 1) return null;
+        return (
+          <div className="absolute bottom-4 left-4 right-44 z-30 hidden sm:flex items-center gap-1 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-stone-200 shadow-sm overflow-x-auto max-w-full">
+            {breadcrumb.map((anc, idx) => {
+              const isLast = idx === breadcrumb.length - 1;
+              return (
+                <React.Fragment key={anc.id}>
+                  <button
+                    onClick={() => !isLast && handleRefocus(anc)}
+                    className={`text-[11px] whitespace-nowrap px-1.5 py-0.5 rounded-lg transition-colors ${
+                      isLast
+                        ? 'font-extrabold text-amber-800 bg-amber-50'
+                        : 'font-semibold text-stone-600 hover:text-amber-700 hover:bg-stone-100'
+                    }`}
+                  >
+                    {anc.firstName}
+                  </button>
+                  {!isLast && <ChevronRight className="w-3 h-3 text-stone-400 shrink-0" />}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        );
+      })()}
+
       {/* Floating Canvas Controls */}
       <div className="absolute top-4 left-4 z-30 flex items-center gap-2 flex-wrap">
         {history.length > 0 && (
