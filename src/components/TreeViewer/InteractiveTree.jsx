@@ -392,24 +392,81 @@ export default function InteractiveTree({
   };
 
   return (
-    <div 
-      ref={containerRef}
-      className="relative w-full h-[64vh] min-h-[420px] sm:h-[calc(100vh-170px)] sm:min-h-[540px] bg-stone-100/80 border border-stone-200/90 rounded-3xl overflow-hidden canvas-container cursor-grab active:cursor-grabbing select-none"
-      style={{ touchAction: 'none' }}
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onWheel={handleWheel}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-    >
+    <div className="w-full bg-stone-100/80 border border-stone-200/90 rounded-3xl overflow-hidden flex flex-col">
+      {/* Sabit Üst Kontrol Şeridi (Kartların üstüne ASLA binmez!) */}
+      <div className="bg-white/95 border-b border-stone-200 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {history.length > 0 && (
+            <button
+              onClick={handleGoBack}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Geri</span>
+            </button>
+          )}
+
+          <button
+            onClick={onResetToRoot}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-stone-50 hover:bg-amber-50 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold transition-colors whitespace-nowrap"
+          >
+            <Compass className="w-3.5 h-3.5 text-amber-600" />
+            <span>Kök Ata (Ali Sunman)</span>
+          </button>
+
+          {grandchildren.length > 0 && (
+            <button
+              onClick={() => setShowGrandchildren(!showGrandchildren)}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap ${
+                showGrandchildren 
+                  ? 'bg-amber-100/90 text-amber-900 border-amber-300' 
+                  : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
+              }`}
+            >
+              <Baby className="w-3.5 h-3.5 text-amber-600" />
+              <span>Torunlar ({grandchildren.length})</span>
+            </button>
+          )}
+        </div>
+
+        {/* Zoom & Sıfırla Kontrolleri */}
+        <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-xl shrink-0">
+          <button
+            onClick={() => setZoom(prev => Math.min(prev * 1.15, 1.8))}
+            className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition-colors"
+            title="Yakınlaştır"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+          <span className="text-[11px] font-black text-stone-600 w-9 text-center">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            onClick={() => setZoom(prev => Math.max(prev * 0.85, 0.4))}
+            className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition-colors"
+            title="Uzaklaştır"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => {
+              setZoom(typeof window !== 'undefined' && window.innerWidth < 640 ? 0.72 : 1);
+              setPan({ x: 0, y: 0 });
+            }}
+            className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition-colors"
+            title="Ortala ve Sıfırla"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
       {/* Kökten Seçili Kişiye Kırıntı Yolu (Lineage Breadcrumb) */}
       {(() => {
         const breadcrumb = getAncestorBreadcrumb(focusPerson, personsMap);
         if (breadcrumb.length <= 1) return null;
         return (
-          <div className="absolute bottom-4 left-4 right-44 z-30 hidden sm:flex items-center gap-1 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-stone-200 shadow-sm overflow-x-auto max-w-full">
+          <div className="bg-stone-50/90 border-b border-stone-200/70 px-3 py-1.5 flex items-center gap-1 overflow-x-auto">
             {breadcrumb.map((anc, idx) => {
               const isLast = idx === breadcrumb.length - 1;
               return (
@@ -418,8 +475,8 @@ export default function InteractiveTree({
                     onClick={() => !isLast && handleRefocus(anc)}
                     className={`text-[11px] whitespace-nowrap px-1.5 py-0.5 rounded-lg transition-colors ${
                       isLast
-                        ? 'font-extrabold text-amber-800 bg-amber-50'
-                        : 'font-semibold text-stone-600 hover:text-amber-700 hover:bg-stone-100'
+                        ? 'font-extrabold text-amber-800 bg-amber-100/70'
+                        : 'font-semibold text-stone-600 hover:text-amber-700 hover:bg-stone-200/60'
                     }`}
                   >
                     {anc.firstName}
@@ -432,87 +489,27 @@ export default function InteractiveTree({
         );
       })()}
 
-      {/* Floating Canvas Controls */}
-      <div className="absolute top-4 left-4 z-30 flex items-center gap-2 flex-wrap">
-        {history.length > 0 && (
-          <button
-            onClick={handleGoBack}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white/95 backdrop-blur-md text-stone-700 hover:text-stone-900 border border-stone-200 rounded-xl text-xs font-bold shadow-xs hover:bg-white transition-all active:scale-95"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Geri</span>
-          </button>
-        )}
-
-        <button
-          onClick={onResetToRoot}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-white/95 backdrop-blur-md text-stone-800 hover:text-stone-900 border border-stone-200 rounded-xl text-xs font-bold shadow-xs hover:bg-white transition-all active:scale-95"
-        >
-          <Compass className="w-3.5 h-3.5 text-amber-600" />
-          <span>Kök Ata (Ali Sunman)</span>
-        </button>
-
-        {grandchildren.length > 0 && (
-          <button
-            onClick={() => setShowGrandchildren(!showGrandchildren)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border shadow-xs transition-all active:scale-95 ${
-              showGrandchildren 
-                ? 'bg-amber-100/90 text-amber-900 border-amber-300' 
-                : 'bg-white/90 text-stone-600 border-stone-200 hover:bg-white'
-            }`}
-          >
-            <Baby className="w-3.5 h-3.5 text-amber-600" />
-            <span>Torunları Göster ({grandchildren.length})</span>
-          </button>
-        )}
-      </div>
-
-      {/* Floating Zoom & Fit Controls */}
-      <div className="absolute bottom-4 right-4 z-30 flex items-center gap-1.5 bg-white/95 backdrop-blur-md p-1.5 rounded-2xl border border-stone-200 shadow-md">
-        <button
-          onClick={() => setZoom(prev => Math.min(prev * 1.15, 1.8))}
-          className="p-2 text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-xl transition-colors font-bold"
-          title="Yakınlaştır"
-        >
-          <ZoomIn className="w-4 h-4" />
-        </button>
-        <span className="text-[11px] font-black text-stone-600 w-10 text-center">
-          {Math.round(zoom * 100)}%
-        </span>
-        <button
-          onClick={() => setZoom(prev => Math.max(prev * 0.85, 0.4))}
-          className="p-2 text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-xl transition-colors font-bold"
-          title="Uzaklaştır"
-        >
-          <ZoomOut className="w-4 h-4" />
-        </button>
-        <div className="w-[1px] h-4 bg-stone-200 mx-0.5" />
-        <button
-          onClick={() => {
-            setZoom(1);
-            setPan({ x: 0, y: 0 });
-          }}
-          className="p-2 text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-xl transition-colors"
-          title="Ortala ve Sıfırla"
-        >
-          <Maximize2 className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Touch Help Tip Banner */}
-      <div className="absolute top-4 right-4 z-20 hidden sm:flex items-center gap-1.5 bg-white/80 backdrop-blur-xs px-3 py-1 rounded-full text-[11px] text-stone-600 border border-stone-200 pointer-events-none font-semibold">
-        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-        <span>Yapraklardaki "+" butonuna dokunarak çocuk veya eş ekleyin</span>
-      </div>
-
-      {/* Infinite Scalable Tree Surface */}
+      {/* Sürüklenebilir & Yakınlaştırılabilir Ağaç Tuvali */}
       <div 
-        className="w-full h-full flex items-center justify-center transition-transform duration-75 origin-center"
+        ref={containerRef}
+        className="relative w-full h-[64vh] min-h-[420px] sm:h-[calc(100vh-220px)] sm:min-h-[520px] overflow-hidden canvas-container cursor-grab active:cursor-grabbing select-none"
+        style={{ touchAction: 'none' }}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onWheel={handleWheel}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+      >
+      {/* Infinite Scalable Tree Surface (origin-top + items-start so root card is NEVER clipped!) */}
+      <div 
+        className="w-full h-full flex items-start justify-center transition-transform duration-75 origin-top"
         style={{
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
         }}
       >
-        <div className="flex flex-col items-center gap-10 py-16 px-12">
+        <div className="flex flex-col items-center gap-8 pt-6 pb-16 px-6 sm:px-12">
           
           {/* TIER -2: Dedeler & Nineler (Grandparents) */}
           {(grandFatherPaternal || grandMotherPaternal || grandFatherMaternal || grandMotherMaternal) && (
@@ -682,6 +679,7 @@ export default function InteractiveTree({
           )}
 
         </div>
+      </div>
       </div>
 
     </div>

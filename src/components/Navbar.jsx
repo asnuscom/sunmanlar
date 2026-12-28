@@ -213,7 +213,7 @@ export default function Navbar({
             {claimedPerson ? (
               <button
                 onClick={() => onSelectPerson(claimedPerson)}
-                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold hover:bg-emerald-100 transition-colors"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0"
                 title="Kendi Profiliniz"
               >
                 <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
@@ -222,7 +222,7 @@ export default function Navbar({
             ) : (
               <button
                 onClick={onOpenClaimModal}
-                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 bg-stone-100 text-stone-700 border border-stone-200 rounded-xl text-xs font-semibold hover:bg-amber-50 hover:text-amber-800 hover:border-amber-200 transition-colors"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 bg-stone-100 text-stone-700 border border-stone-200 rounded-xl text-xs font-semibold hover:bg-amber-50 hover:text-amber-800 hover:border-amber-200 transition-colors whitespace-nowrap shrink-0"
               >
                 <UserCheck className="w-3.5 h-3.5" />
                 <span>Ben Kimim?</span>
@@ -233,7 +233,7 @@ export default function Navbar({
             <button
               id="nav-add-person-btn"
               onClick={onOpenAddModal}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-600 text-white rounded-xl text-xs font-semibold hover:bg-amber-700 shadow-sm shadow-amber-600/20 transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-600 text-white rounded-xl text-xs font-semibold hover:bg-amber-700 shadow-sm shadow-amber-600/20 transition-colors whitespace-nowrap shrink-0"
             >
               <UserPlus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Ağaca Ekle</span>
