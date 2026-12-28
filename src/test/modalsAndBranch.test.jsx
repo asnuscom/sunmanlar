@@ -25,9 +25,9 @@ describe('Tüm Modallar (Claim, Kinship, Arşiv, Poster) & branchHelper Testleri
     expect(getPersonBranch(personsMap['MM62G'], personsMap).name).toBe('Laz Osman Kolu');
   });
 
-  it('ClaimProfileModal: opsiyonel üye girişi/kayıt panelini açar ve profil sahiplenme talebi gönderir', () => {
+  it('ClaimProfileModal: giriş yapmadan sahiplenme formunu kilitler, üye girişi yapıldığında profil sahiplenme talebi gönderir', () => {
     const onClaimRequest = vi.fn();
-    render(
+    const { rerender } = render(
       <ClaimProfileModal
         isOpen={true}
         onClose={vi.fn()}
@@ -36,13 +36,30 @@ describe('Tüm Modallar (Claim, Kinship, Arşiv, Poster) & branchHelper Testleri
         onClaimRequest={onClaimRequest}
         currentClaimedPerson={null}
         onUnclaim={vi.fn()}
+        currentUser={null}
       />
     );
 
-    // Opsiyonel giriş/kayıt kutusu açılır
-    fireEvent.click(screen.getByText('Giriş / Kayıt'));
+    // Giriş yapılmamışken zorunlu üye girişi ekranı görünür, profil arama gizlidir
+    expect(screen.getByText('Üye Girişi Gerekli')).toBeInTheDocument();
     expect(screen.getByText('Üye Ol')).toBeInTheDocument();
     expect(screen.getByText('Google')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/İsminizi yazın/i)).not.toBeInTheDocument();
+
+    // Giriş yapıldığında sahiplenme formu açılır
+    rerender(
+      <ClaimProfileModal
+        isOpen={true}
+        onClose={vi.fn()}
+        persons={familyData}
+        personsMap={personsMap}
+        onClaimRequest={onClaimRequest}
+        currentClaimedPerson={null}
+        onUnclaim={vi.fn()}
+        currentUser={{ uid: 'uid_test_1', email: 'uye@sunman.tr' }}
+        currentUserProfile={{ displayName: 'Ali Ağa Torunu', email: 'uye@sunman.tr' }}
+      />
+    );
 
     // Kişi ara ve seç
     const searchInput = screen.getByPlaceholderText(/İsminizi yazın/i);
@@ -56,6 +73,7 @@ describe('Tüm Modallar (Claim, Kinship, Arşiv, Poster) & branchHelper Testleri
 
     expect(onClaimRequest).toHaveBeenCalledTimes(1);
     expect(onClaimRequest.mock.calls[0][0].personId).toBe('HGJ2X');
+    expect(onClaimRequest.mock.calls[0][0].requesterUid).toBe('uid_test_1');
   });
 
   it('KinshipModal: açılır ve iki aile bireyi arasındaki akrabalık bağını hesaplama arayüzünü sunar', () => {

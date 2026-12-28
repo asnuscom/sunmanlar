@@ -105,16 +105,16 @@ export default function ClaimProfileModal({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!selectedPerson || !requesterName) return;
+    if (!currentUser || !selectedPerson || !requesterName) return;
 
     if (onClaimRequest) {
       onClaimRequest({
         type: 'CLAIM_PROFILE',
         personId: selectedPerson.id,
         personName: `${selectedPerson.firstName} ${selectedPerson.lastName}`,
-        requesterUid: currentUser?.uid || null,
+        requesterUid: currentUser.uid,
         requesterName,
-        requesterEmail: requesterEmail || currentUser?.email || '',
+        requesterEmail: requesterEmail || currentUser.email || '',
         requesterPhone,
         note,
         createdAt: new Date().toISOString()
@@ -153,130 +153,121 @@ export default function ClaimProfileModal({
           </button>
         </div>
 
-        {/* Optional Member Account Banner */}
-        <div className="px-5 pt-4">
-          {currentUser ? (
-            <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-2xl flex items-center justify-between gap-2 text-xs">
-              <div className="min-w-0">
-                <div className="font-bold text-indigo-950 truncate">
-                  {currentUserProfile?.displayName || currentUser.email}
-                </div>
-                <div className="text-[10px] text-indigo-700 truncate">
-                  Oturum açık • Onaylandığında profiliniz hesabınıza kalıcı bağlanır
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => logoutAdmin()}
-                className="px-2 py-1 rounded-lg bg-white text-stone-600 hover:text-rose-600 border border-indigo-200 text-[10px] font-bold flex items-center gap-1 shrink-0"
-              >
-                <LogOut className="w-3 h-3" />
-                <span>Çıkış</span>
-              </button>
+        {/* Required Member Account Gate */}
+        {!currentUser ? (
+          <div className="p-5 space-y-4 overflow-y-auto">
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1">
+              <div className="font-bold text-amber-900">Üye Girişi Gerekli</div>
+              <p className="text-[11px] text-amber-800 leading-relaxed">
+                Ağaçta kendi profilinizi sahiplenebilmek ve aileye özel içerikleri görebilmek için lütfen giriş yapın veya ücretsiz üye olun.
+              </p>
             </div>
-          ) : (
-            <div className="p-3 bg-stone-50 border border-stone-200 rounded-2xl space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] text-stone-600">
-                  <strong className="text-stone-800">Üyelik (Opsiyonel):</strong> Hesabınızla giriş yaparsanız profiliniz tüm cihazlarda hesabınıza bağlı kalır.
-                </div>
+
+            <form onSubmit={handleMemberAuth} className="space-y-3">
+              <div className="flex gap-1 bg-stone-100 p-1 rounded-xl text-xs font-bold">
                 <button
                   type="button"
-                  onClick={() => setShowAuthBox(!showAuthBox)}
-                  className="px-2.5 py-1.5 bg-stone-900 text-white rounded-xl text-[11px] font-bold shrink-0 flex items-center gap-1"
+                  onClick={() => setAuthMode('login')}
+                  className={`flex-1 py-1.5 rounded-lg transition-colors ${authMode === 'login' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'}`}
                 >
-                  <LogIn className="w-3 h-3" />
-                  <span>{showAuthBox ? 'Gizle' : 'Giriş / Kayıt'}</span>
+                  Giriş Yap
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('register')}
+                  className={`flex-1 py-1.5 rounded-lg transition-colors ${authMode === 'register' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'}`}
+                >
+                  Üye Ol
                 </button>
               </div>
 
-              {showAuthBox && (
-                <form onSubmit={handleMemberAuth} className="space-y-2 pt-2 border-t border-stone-200">
-                  <div className="flex gap-1 bg-stone-200/70 p-0.5 rounded-lg text-[11px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setAuthMode('login')}
-                      className={`flex-1 py-1 rounded-md ${authMode === 'login' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'}`}
-                    >
-                      Giriş Yap
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAuthMode('register')}
-                      className={`flex-1 py-1 rounded-md ${authMode === 'register' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'}`}
-                    >
-                      Üye Ol
-                    </button>
-                  </div>
-
-                  {authMode === 'register' && (
-                    <input
-                      type="text"
-                      required
-                      placeholder="Adınız Soyadınız"
-                      value={authName}
-                      onChange={(e) => setAuthName(e.target.value)}
-                      className="w-full text-xs p-2 bg-white border border-stone-200 rounded-xl outline-none focus:border-amber-500"
-                    />
-                  )}
-                  <input
-                    type="email"
-                    required
-                    placeholder="E-posta adresiniz"
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    className="w-full text-xs p-2 bg-white border border-stone-200 rounded-xl outline-none focus:border-amber-500"
-                  />
-                  <input
-                    type="password"
-                    required
-                    placeholder="Şifre (en az 6 karakter)"
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    className="w-full text-xs p-2 bg-white border border-stone-200 rounded-xl outline-none focus:border-amber-500"
-                  />
-
-                  {authError && (
-                    <div className="text-[11px] text-rose-600 font-semibold">{authError}</div>
-                  )}
-                  {authNotice && (
-                    <div className="text-[11px] text-emerald-700 font-semibold">{authNotice}</div>
-                  )}
-
-                  {authMode === 'login' && (
-                    <div className="text-right">
-                      <button
-                        type="button"
-                        onClick={handleForgotPassword}
-                        className="text-[10px] font-bold text-amber-700 hover:underline"
-                      >
-                        Şifremi Unuttum
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      disabled={authBusy}
-                      className="flex-1 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1"
-                    >
-                      {authMode === 'register' ? <UserPlus className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
-                      <span>{authBusy ? 'Bekleyin...' : authMode === 'register' ? 'Kayıt Ol' : 'Giriş Yap'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={handleGoogleLogin}
-                      className="px-3 py-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-800 rounded-xl text-xs font-bold"
-                    >
-                      Google
-                    </button>
-                  </div>
-                </form>
+              {authMode === 'register' && (
+                <input
+                  type="text"
+                  required
+                  placeholder="Adınız Soyadınız"
+                  value={authName}
+                  onChange={(e) => setAuthName(e.target.value)}
+                  className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-amber-500"
+                />
               )}
+              <input
+                type="email"
+                required
+                placeholder="E-posta adresiniz"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-amber-500"
+              />
+              <input
+                type="password"
+                required
+                placeholder="Şifre (en az 6 karakter)"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                className="w-full text-xs p-2.5 bg-stone-50 border border-stone-200 rounded-xl outline-none focus:bg-white focus:border-amber-500"
+              />
+
+              {authError && (
+                <div className="text-[11px] text-rose-600 font-semibold">{authError}</div>
+              )}
+              {authNotice && (
+                <div className="text-[11px] text-emerald-700 font-semibold">{authNotice}</div>
+              )}
+
+              {authMode === 'login' && (
+                <div className="text-right">
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    className="text-[11px] font-bold text-amber-700 hover:underline"
+                  >
+                    Şifremi Unuttum
+                  </button>
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  {authMode === 'register' ? <UserPlus className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
+                  <span>{authBusy ? 'Bekleyin...' : authMode === 'register' ? 'Üye Ol ve Devam Et' : 'Giriş Yap'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={handleGoogleLogin}
+                  className="px-4 py-2.5 bg-white hover:bg-stone-100 border border-stone-200 text-stone-800 rounded-xl text-xs font-bold"
+                >
+                  Google
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : (
+        <>
+        <div className="px-5 pt-4">
+          <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-2xl flex items-center justify-between gap-2 text-xs">
+            <div className="min-w-0">
+              <div className="font-bold text-indigo-950 truncate">
+                {currentUserProfile?.displayName || currentUser.email}
+              </div>
+              <div className="text-[10px] text-indigo-700 truncate">
+                Oturum açık • Onaylandığında profiliniz hesabınıza kalıcı bağlanır
+              </div>
             </div>
-          )}
+            <button
+              type="button"
+              onClick={() => logoutAdmin()}
+              className="px-2 py-1 rounded-lg bg-white text-stone-600 hover:text-rose-600 border border-indigo-200 text-[10px] font-bold flex items-center gap-1 shrink-0"
+            >
+              <LogOut className="w-3 h-3" />
+              <span>Çıkış</span>
+            </button>
+          </div>
         </div>
 
         {currentClaimedPerson && (
@@ -429,6 +420,8 @@ export default function ClaimProfileModal({
               <span>Sahiplenme Talebini İlet</span>
             </button>
           </form>
+        )}
+        </>
         )}
 
       </div>
