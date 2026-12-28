@@ -44,13 +44,13 @@ describe('Navbar, InteractiveTree, ListViewer & BirthdaysWidget (Tam Site Gezint
 
     // Sekmeler görünür
     expect(screen.getByText('Soyağacı')).toBeInTheDocument();
-    expect(screen.getByText('Fotoğraf Köşesi')).toBeInTheDocument();
+    expect(screen.getByText('Fotoğraflar')).toBeInTheDocument();
     expect(screen.getByText('Aile Duvarı')).toBeInTheDocument();
-    expect(screen.getByText('Keşfet')).toBeInTheDocument();
+    expect(screen.getAllByText('Keşfet').length).toBeGreaterThan(0);
     expect(screen.getByText('Özel Günler')).toBeInTheDocument();
 
     // Sekme değiştirme
-    fireEvent.click(screen.getByText('Keşfet'));
+    fireEvent.click(screen.getAllByText('Keşfet')[0]);
     expect(setActiveTab).toHaveBeenCalledWith('explore');
 
     // Canlı Türkçe arama (küçük harf "ali aga" -> "ALİ AĞA")
@@ -143,8 +143,8 @@ describe('Navbar, InteractiveTree, ListViewer & BirthdaysWidget (Tam Site Gezint
     expect(screen.getByText('Özel Günler & Hatıralar')).toBeInTheDocument();
     expect(screen.getByText(/Bugün Doğan Aile Fertlerimiz/i)).toBeInTheDocument();
 
-    // Aramızdan Ayrılanlar sekmesine geç
-    fireEvent.click(screen.getByText(/Aramızdan Ayrılanlar/i));
+    // Aramızdan Ayrılanlar (Anma) sekmesine geç
+    fireEvent.click(screen.getByRole('button', { name: /Anma/i }));
     expect(screen.getByText(/Vefat Yıl Dönümü Olan Aile Büyüklerimiz/i)).toBeInTheDocument();
   });
 });

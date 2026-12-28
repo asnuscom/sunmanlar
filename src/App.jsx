@@ -727,7 +727,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 flex flex-col">
+    <div className="min-h-screen bg-stone-50 flex flex-col pb-16 lg:pb-0 overflow-x-hidden">
       
       {/* Top Navbar */}
       <Navbar
@@ -766,57 +766,75 @@ export default function App() {
         {activeTab === 'tree' && (
           <div className="space-y-4">
             
-            {/* View Mode Toggle & Branch Filter Bar */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-stone-200 shadow-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-stone-700">Görünüm:</span>
-                <div className="flex items-center bg-stone-100 p-1 rounded-xl">
-                    <button
-                      onClick={() => setTreeViewMode('tree')}
-                      className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                        treeViewMode === 'tree' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
-                      }`}
-                    >
-                      <GitFork className="w-3.5 h-3.5" />
-                      <span>Şema Ağacı</span>
-                    </button>
-                    <button
-                      onClick={() => setTreeViewMode('fan')}
-                      className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                        treeViewMode === 'fan' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
-                      }`}
-                    >
-                      <Compass className="w-3.5 h-3.5" />
-                      <span>Yelpaze</span>
-                    </button>
-                    <button
-                      onClick={() => setTreeViewMode('list')}
-                      className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                        treeViewMode === 'list' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
-                      }`}
-                    >
-                      <List className="w-3.5 h-3.5" />
-                      <span>Rehber / Liste</span>
-                    </button>
+            {/* View Mode Toggle & Branch Filter Bar (Clean & Mobile-First) */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white p-3 rounded-2xl border border-stone-200 shadow-xs">
+              <div className="flex items-center justify-between gap-2 w-full lg:w-auto">
+                <div className="flex items-center bg-stone-100 p-1 rounded-xl flex-1 sm:flex-initial">
+                  <button
+                    onClick={() => setTreeViewMode('tree')}
+                    className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      treeViewMode === 'tree' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
+                    }`}
+                  >
+                    <GitFork className="w-3.5 h-3.5" />
+                    <span>Şema</span>
+                  </button>
+                  <button
+                    onClick={() => setTreeViewMode('fan')}
+                    className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      treeViewMode === 'fan' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
+                    }`}
+                  >
+                    <Compass className="w-3.5 h-3.5" />
+                    <span>Yelpaze</span>
+                  </button>
+                  <button
+                    onClick={() => setTreeViewMode('list')}
+                    className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      treeViewMode === 'list' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500 hover:text-stone-900'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                    <span>Liste</span>
+                  </button>
                 </div>
               </div>
 
-              {/* Sülale Dalı Seçici & Hızlı Butonlar */}
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
+              {/* Sülale Dalı Seçici & Hızlı Butonlar (Mobilde tek satır yatay kaydırılabilir) */}
+              <div className="flex items-center gap-2 w-full lg:w-auto overflow-x-auto pb-0.5 lg:pb-0">
+                <select
+                  aria-label="Ana Dal Seçin"
+                  value={selectedBranch}
+                  onChange={(e) => {
+                    setSelectedBranch(e.target.value);
+                    const branchPerson = persons.find(p => p.id === e.target.value);
+                    if (branchPerson) {
+                      setFocusPerson(branchPerson);
+                    }
+                  }}
+                  className="text-xs bg-stone-50 border border-stone-200 rounded-xl px-2.5 py-1.5 font-bold text-stone-800 outline-none focus:border-amber-500 shrink-0"
+                >
+                  <option value="START">Kök: Ali Sunman</option>
+                  <option value="HGJ2X">Ali Ağa Kolu</option>
+                  <option value="Z141M">Hasan Efendi Kolu</option>
+                  <option value="MM62G">Laz Osman Kolu</option>
+                  <option value="NIS42">Mehmet Kolu</option>
+                </select>
+
                 <button
                   onClick={() => setIsKinshipModalOpen(true)}
-                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold flex items-center gap-1 transition-colors"
+                  className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Compass className="w-3.5 h-3.5 text-amber-700" />
-                  <span>Akrabalık Hesapla</span>
+                  <span>Akrabalık</span>
                 </button>
 
                 <button
                   onClick={() => setIsArchiveModalOpen(true)}
-                  className="px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold flex items-center gap-1 transition-colors"
+                  className="px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Landmark className="w-3.5 h-3.5 text-stone-600" />
-                  <span>Arşiv & Kabirler</span>
+                  <span>Arşiv</span>
                 </button>
 
                 {/* Soyağacı Poster & PDF Çıktı Butonu */}
@@ -826,33 +844,12 @@ export default function App() {
                     setPosterTargetPerson(focusPerson);
                     setIsPosterModalOpen(true);
                   }}
-                  className="px-3 py-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
+                  className="px-3 py-1.5 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
                   title="Yazdırılabilir Büyük Boy Soyağacı Posteri ve PDF Çıktısı"
                 >
                   <FileText className="w-3.5 h-3.5" />
-                  <span>Poster & PDF</span>
+                  <span>Poster</span>
                 </button>
-
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold text-stone-500">Ana Dal:</span>
-                  <select
-                    value={selectedBranch}
-                    onChange={(e) => {
-                      setSelectedBranch(e.target.value);
-                      const branchPerson = persons.find(p => p.id === e.target.value);
-                      if (branchPerson) {
-                        setFocusPerson(branchPerson);
-                      }
-                    }}
-                    className="text-xs bg-stone-50 border border-stone-200 rounded-xl px-3 py-1.5 font-bold text-stone-800 outline-none focus:border-amber-500"
-                  >
-                    <option value="START">Kök Ata: Ali Sunman</option>
-                    <option value="HGJ2X">Ali Ağa Kolu</option>
-                    <option value="Z141M">Hasan Efendi Kolu</option>
-                    <option value="MM62G">Laz Osman Kolu</option>
-                    <option value="NIS42">Mehmet Kolu</option>
-                  </select>
-                </div>
               </div>
             </div>
 

@@ -82,9 +82,9 @@ export default function BirthdaysWidget({ persons, onSelectPerson, onOpenWallFor
     <div className="bg-white rounded-3xl p-5 border border-stone-200 shadow-sm overflow-hidden relative">
       
       {/* Header Tabs */}
-      <div className="flex items-center justify-between border-b border-stone-100 pb-4 mb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 pb-4 mb-4">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
             <Cake className="w-4 h-4" />
           </div>
           <div>
@@ -93,26 +93,26 @@ export default function BirthdaysWidget({ persons, onSelectPerson, onOpenWallFor
           </div>
         </div>
 
-        <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-xl text-xs font-semibold">
+        <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-xl text-xs font-semibold w-full sm:w-auto">
           <button
             onClick={() => setActiveSubTab('birthdays')}
-            className={`px-3 py-1 rounded-lg transition-colors ${
+            className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition-colors text-center ${
               activeSubTab === 'birthdays'
                 ? 'bg-white text-stone-900 shadow-xs'
                 : 'text-stone-500 hover:text-stone-900'
             }`}
           >
-            🎂 Doğum Günleri ({todayBorns.length})
+            🎂 Doğum ({todayBorns.length})
           </button>
           <button
             onClick={() => setActiveSubTab('memorials')}
-            className={`px-3 py-1 rounded-lg transition-colors ${
+            className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition-colors text-center ${
               activeSubTab === 'memorials'
                 ? 'bg-white text-stone-900 shadow-xs'
                 : 'text-stone-500 hover:text-stone-900'
             }`}
           >
-            🕊️ Aramızdan Ayrılanlar ({memorials.length})
+            🕊️ Anma ({memorials.length})
           </button>
         </div>
       </div>

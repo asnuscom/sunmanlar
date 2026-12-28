@@ -30,7 +30,7 @@ export default function InteractiveTree({
   onResetToRoot,
   onQuickAdd // { targetPerson, relationType: 'CHILD_BOY' | 'CHILD_GIRL' | 'SPOUSE' | 'FATHER' | 'MOTHER' }
 }) {
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 640 ? 0.72 : 1));
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
@@ -394,7 +394,7 @@ export default function InteractiveTree({
   return (
     <div 
       ref={containerRef}
-      className="relative w-full h-[calc(100vh-140px)] min-h-[550px] bg-stone-100/80 border border-stone-200/90 rounded-3xl overflow-hidden canvas-container cursor-grab active:cursor-grabbing select-none"
+      className="relative w-full h-[64vh] min-h-[420px] sm:h-[calc(100vh-170px)] sm:min-h-[540px] bg-stone-100/80 border border-stone-200/90 rounded-3xl overflow-hidden canvas-container cursor-grab active:cursor-grabbing select-none"
       style={{ touchAction: 'none' }}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}

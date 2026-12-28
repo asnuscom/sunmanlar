@@ -65,57 +65,44 @@ export default function Navbar({
   };
 
   const navItems = [
-    { id: 'tree', label: 'Soyağacı', icon: GitFork },
-    { id: 'gallery', label: 'Fotoğraf Köşesi', icon: Camera },
-    { id: 'wall', label: 'Aile Duvarı', icon: MessageSquare },
-    { id: 'explore', label: 'Keşfet', icon: Compass },
-    { id: 'special', label: 'Özel Günler', icon: Cake },
+    { id: 'tree', label: 'Soyağacı', shortLabel: 'Ağaç', icon: GitFork },
+    { id: 'gallery', label: 'Fotoğraflar', shortLabel: 'Galeri', icon: Camera },
+    { id: 'wall', label: 'Aile Duvarı', shortLabel: 'Duvar', icon: MessageSquare },
+    { id: 'explore', label: 'Keşfet', shortLabel: 'Keşfet', icon: Compass },
+    { id: 'special', label: 'Özel Günler', shortLabel: 'Günler', icon: Cake },
   ];
 
   return (
+    <>
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-stone-200 shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-2 h-14 sm:h-16">
           
-          {/* Logo & Family Title */}
-          <div className="flex items-center gap-3">
+          {/* Logo & Family Title (Clean & Minimal) */}
+          <div className="flex items-center shrink-0">
             <div 
               onClick={() => setActiveTab('tree')}
-              className="cursor-pointer flex items-center gap-2.5 group"
+              className="cursor-pointer flex items-center gap-2 group"
             >
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-700 to-amber-500 flex items-center justify-center text-white shadow-md shadow-amber-900/10 group-hover:scale-105 transition-transform">
-                <Users className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-amber-700 to-amber-500 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform shrink-0">
+                <Users className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <div className="font-extrabold text-base tracking-tight text-stone-900 flex items-center gap-1.5">
+              <div className="leading-tight">
+                <div className="font-extrabold text-sm sm:text-base tracking-tight text-stone-900 flex items-center gap-1.5">
                   SUNMANLAR
-                  <span className="text-[10px] font-semibold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full">
-                    {totalPersonsCount} Kişi
+                  <span className="hidden sm:inline-block text-[10px] font-semibold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full">
+                    {totalPersonsCount}
                   </span>
-                  <button 
-                    onClick={onOpenAdminModal}
-                    className={`hidden sm:inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full border cursor-pointer hover:scale-105 transition-transform ${
-                      syncStatus === 'connected'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : syncStatus === 'syncing'
-                        ? 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse'
-                        : 'bg-stone-100 text-stone-500 border-stone-200'
-                    }`}
-                    title="Firebase Bulut Durumu & Yönetim Paneli"
-                  >
-                    <span className={`w-1.5 h-1.5 rounded-full ${syncStatus === 'connected' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                    {syncStatus === 'connected' ? 'Bulut Canlı' : 'Eşitleniyor'}
-                  </button>
                 </div>
-                <div className="text-[11px] text-stone-500 font-medium">
-                  Aile Portalı & Dijital Hafıza
+                <div className="hidden sm:block text-[10px] text-stone-500 font-medium">
+                  Aile Soyağacı
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Desktop Navigation Tabs */}
-          <nav className="hidden md:flex items-center gap-1 bg-stone-100 p-1 rounded-xl">
+          {/* Desktop Navigation Tabs (lg+ so tablet never crowds) */}
+          <nav className="hidden lg:flex items-center gap-1 bg-stone-100 p-1 rounded-xl shrink-0">
             {navItems.map(item => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -123,7 +110,7 @@ export default function Navbar({
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                     isActive 
                       ? 'bg-white text-stone-900 shadow-sm' 
                       : 'text-stone-600 hover:text-stone-900 hover:bg-stone-200/60'
@@ -137,10 +124,10 @@ export default function Navbar({
           </nav>
 
           {/* Search & Actions */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
             
             {/* Live Search Bar */}
-            <div className="relative">
+            <div className="relative flex-1 sm:flex-initial">
               <div className="relative flex items-center">
                 <input
                   type="text"
@@ -148,7 +135,7 @@ export default function Navbar({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onFocus={() => setIsSearchOpen(true)}
-                  className="w-28 sm:w-36 md:w-44 pl-8 pr-2 py-1.5 text-xs bg-stone-100 border border-transparent focus:border-amber-400 focus:bg-white rounded-xl outline-none transition-all"
+                  className="w-full max-w-[140px] sm:max-w-none sm:w-40 md:w-48 pl-7 sm:pl-8 pr-5 py-1.5 text-xs bg-stone-100 border border-transparent focus:border-amber-400 focus:bg-white rounded-xl outline-none transition-all"
                 />
                 <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 pointer-events-none" />
                 {searchQuery && (
@@ -197,10 +184,10 @@ export default function Navbar({
               )}
             </div>
 
-            {/* Büyükler için Yazı Büyütme (A+) */}
+            {/* Büyükler için Yazı Büyütme (A+) - sm+ üst barda, mobilde menüde */}
             <button
               onClick={cycleFontScale}
-              className={`px-2 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
+              className={`hidden sm:inline-flex px-2 py-1.5 rounded-xl text-xs font-extrabold border transition-colors shrink-0 ${
                 fontScale > 100
                   ? 'bg-amber-100 text-amber-900 border-amber-300'
                   : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
@@ -270,10 +257,11 @@ export default function Navbar({
               )}
             </button>
 
-            {/* Mobile Hamburger Button */}
+            {/* Mobile/Tablet Hamburger Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 text-stone-600 hover:bg-stone-100 rounded-xl"
+              className="lg:hidden p-2 text-stone-600 hover:bg-stone-100 rounded-xl shrink-0"
+              aria-label="Menü"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -281,31 +269,17 @@ export default function Navbar({
           </div>
         </div>
 
-        {/* Mobile Dropdown Navigation */}
+        {/* Mobile/Tablet Dropdown Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-stone-200 py-3 space-y-2 animate-in slide-in-from-top-2 duration-150">
-            <div className="grid grid-cols-2 gap-2 pb-2">
-              {navItems.map(item => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`flex items-center gap-2 p-2.5 rounded-xl text-xs font-semibold transition-colors ${
-                      isActive 
-                        ? 'bg-amber-50 text-amber-900 border border-amber-200' 
-                        : 'bg-stone-50 text-stone-700'
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-amber-700' : 'text-stone-400'}`} />
-                    {item.label}
-                  </button>
-                );
-              })}
+          <div className="lg:hidden border-t border-stone-200 py-3 space-y-2.5 animate-in slide-in-from-top-2 duration-150">
+            <div className="flex items-center justify-between bg-stone-50 p-2.5 rounded-xl border border-stone-200/80">
+              <span className="text-xs font-semibold text-stone-600">Yazı Boyutu (Kolay Okuma)</span>
+              <button
+                onClick={cycleFontScale}
+                className="px-3 py-1 rounded-lg bg-white border border-stone-200 text-xs font-extrabold text-amber-800"
+              >
+                {fontScale === 100 ? 'Normal (A+)' : fontScale === 112 ? 'Büyük (A++)' : 'Çok Büyük (A)'}
+              </button>
             </div>
 
             {/* Extra Mobile Actions */}
@@ -372,5 +346,28 @@ export default function Navbar({
 
       </div>
     </header>
+
+    {/* Mobile & Tablet Fixed Bottom Tab Bar (App-like thumb navigation) */}
+    <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] pb-[env(safe-area-inset-bottom)]">
+      <div className="grid grid-cols-5 h-14">
+        {navItems.map(item => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setActiveTab(item.id)}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
+                isActive ? 'text-amber-700' : 'text-stone-500'
+              }`}
+            >
+              <Icon className={`w-4 h-4 ${isActive ? 'text-amber-600' : 'text-stone-400'}`} />
+              <span className="truncate">{item.shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+    </>
   );
 }
